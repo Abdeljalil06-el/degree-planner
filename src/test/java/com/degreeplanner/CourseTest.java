@@ -23,4 +23,14 @@ class CourseTest {
         assertThrows(IllegalArgumentException.class,
                 () -> new Course("INF101", "Introduction to Programming", -3));
     }
+
+    @Test
+    void rejectsMissingCode() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new Course(null, "Introduction to Programming", 6));
+        assertThrows(IllegalArgumentException.class,
+                () -> new Course("", "Introduction to Programming", 6));
+        assertThrows(IllegalArgumentException.class,
+                () -> new Course("   ", "Introduction to Programming", 6));
+    }
 }

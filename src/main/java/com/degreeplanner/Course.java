@@ -1,11 +1,14 @@
 package com.degreeplanner;
 
 public class Course {
-    private String code;
-    private String name;
-    private int credits;
+    private final String code;
+    private final String name;
+    private final int credits;
 
     public Course(String code, String name, int credits){
+        if (code == null || code.isBlank()) {
+            throw new IllegalArgumentException("code must not be blank");
+        }
         if (credits <= 0) {
             throw new IllegalArgumentException("credits must be positive, but was " + credits);
         }
