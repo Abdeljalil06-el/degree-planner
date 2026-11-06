@@ -1,6 +1,6 @@
 # Progress: Degree Planner
 
-_Last updated: 3 November 2026_
+_Last updated: 6 November 2026_
 
 ## 1. Finished
 
@@ -10,17 +10,19 @@ _Last updated: 3 November 2026_
 | 1 | `Course`: immutable (`final` fields), rejects a blank code and credits ≤ 0 | 3 | `105c361` |
 | 2 | `PrerequisiteGraph`: two maps (`prerequisites`, `dependents`) kept in sync by `addPrerequisite`; refuses self-loops and unknown courses; `addCourse` is idempotent; getters return read-only sets | 7 | `1d0b5cd` |
 
-Also: `docs/guide.pdf` (the study and defence guide), not committed yet.
+Also:
+- Packages: `com.degreeplanner.domain` (`Course`, `PrerequisiteGraph`) and `com.degreeplanner.algorithm` (`CycleDetector`). `App` stays in `com.degreeplanner`.
+- `docs/guide.pdf`: the study and defence guide. It matches commit `105c361`, so it still shows step 2 as planned and the old single package. This file is the up-to-date status.
 
 ## 2. Where we are now
 
 **Step 3, `CycleDetector`** (DFS with WHITE/GRAY/BLACK, guide section 2.1), done as a fill-in-the-blank exercise.
 
 - `CycleDetectorTest`: 6 tests, complete. They are the specification.
-- `CycleDetector`: skeleton with 6 `TODO BLANK`s. **Blank 1 is started but unfinished**: line 62, `for ()`, does not compile yet. Blanks 2–6 are empty.
-- `CycleDetector.java` and `CycleDetectorTest.java` are **not committed yet**.
+- `CycleDetector`: skeleton with 6 `TODO BLANK`s, all still empty. The code compiles.
+- `mvn clean test`: **16 tests, 12 pass, 4 fail**. The 4 failures are the tests that expect a cycle, and they stay red until the blanks are filled. The 2 no-cycle tests pass only because the skeleton always answers "no cycle".
 
-**Exact next step:** finish blank 1 (a for-each loop over `courses` that puts `Colour.WHITE` into `colour`), then blanks 2 → 6, then run `mvn clean test` until you get **16 tests, 0 failures**. Then the code review, then commit. After that, step 4 is `TopologicalSorter` (Kahn's algorithm).
+**Exact next step:** fill blanks 1 → 6, then run `mvn clean test` until you get **16 tests, 0 failures**. Then the code review, then commit. After that, step 4 is `TopologicalSorter` (Kahn's algorithm).
 
 ## 3. Concepts
 
@@ -42,7 +44,6 @@ git (`status`, the staging area, `add`, `commit`, `push`).
 ## 4. Open questions and decisions
 
 - **`Course` name:** not validated in Java, but the planned database column is `NOT NULL`. Add a rule?
-- **`docs/guide.pdf`:** commit it? The script that generated it was not saved, so updating the guide means rebuilding that script.
-- **Packages:** everything is still in `com.degreeplanner`. When should we split it into `domain` / `algorithm` / `persistence` / `service` / `ui`?
+- **`docs/guide.pdf`:** the script that generated it was not saved, so updating the guide means rebuilding that script.
 - **PostgreSQL:** `psql` is not on the PATH. Check the installation before step 7.
 - **Small cleanup:** `App.java` still imports the unused `javax.swing.plaf.LabelUI`.
