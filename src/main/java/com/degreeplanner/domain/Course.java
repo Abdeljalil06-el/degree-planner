@@ -1,4 +1,4 @@
-package com.degreeplanner;
+package com.degreeplanner.domain;
 
 public class Course {
     private final String code;

@@ -1,4 +1,4 @@
-package com.degreeplanner;
+package com.degreeplanner.domain;
 
 import java.util.*;
 
