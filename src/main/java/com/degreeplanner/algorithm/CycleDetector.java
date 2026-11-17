@@ -23,7 +23,8 @@ import java.util.TreeSet;
  * Reaching a BLACK course is harmless: it is only a second road to a course we already explored.
  *
  * <p>Courses are always tried in alphabetical order, so the same graph always gives the same answer.
- * Time O(V + E), memory O(V). Explained step by step in docs/guide.pdf, section 2.1.
+ * The search itself is O(V + E); sorting for the alphabetical order adds a log factor.
+ * The idea is explained in docs/guide.pdf, section 2.1; this code and its tests in docs/cycle-detector.pdf.
  */
 public class CycleDetector {
 
@@ -59,14 +60,21 @@ public class CycleDetector {
     private Optional<List<String>> search() {
         TreeSet<String> courses = new TreeSet<>(graph.getCourses());   // a sorted copy: alphabetical order
 
-        // TODO BLANK 1 - before the search, every course is WHITE.
-        //   Loop over 'courses' and put each course into the 'colour' map with the value Colour.WHITE.
+        // (1) before the search, every course is WHITE
+        for (String course : courses) {
+            colour.put(course, Colour.WHITE);
+        }
 
-        // TODO BLANK 2 - start a visit from every course that is still WHITE.
-        //   Loop over 'courses' again. For each course:
-        //     - if its colour is WHITE, call visit(course) and keep the result in a variable;
-        //     - if that result contains a cycle (hint: isPresent()), return it immediately.
-        //   (A course that is already BLACK was explored by an earlier visit: skip it.)
+        // (2) start a visit from every course that is still WHITE
+        //     (a course that is already BLACK was explored by an earlier visit: skip it)
+        for (String course : courses) {
+            if (colour.get(course) == Colour.WHITE) {
+                Optional<List<String>> cycle = visit(course);
+                if (cycle.isPresent()) {
+                    return cycle;
+                }
+            }
+        }
 
         return Optional.empty();   // every course was explored and no cycle was found
     }
@@ -79,24 +87,31 @@ public class CycleDetector {
      * @return the cycle if one is found from this course, otherwise an empty Optional
      */
     private Optional<List<String>> visit(String course) {
-        // TODO BLANK 3 - entering the course: it is now on the current path.
-        //   Set its colour to GRAY, then add it at the end of 'path'.
+        // (3) entering the course: it is now on the current path
+        colour.put(course, Colour.GRAY);
+        path.add(course);
 
         for (String next : new TreeSet<>(graph.getDependents(course))) {   // alphabetical order
 
-            // TODO BLANK 4 - 'next' is GRAY: we came back to a course that is on the current path.
-            //   If the colour of 'next' is GRAY, return Optional.of(cycleEndingAt(next)).
+            // (4) 'next' is GRAY: we came back to a course that is on the current path
+            if (colour.get(next) == Colour.GRAY) {
+                return Optional.of(cycleEndingAt(next));
+            }
 
-            // TODO BLANK 5 - 'next' is WHITE: never visited, so go deeper. This is the recursion.
-            //   If the colour of 'next' is WHITE, call visit(next) and keep the result;
-            //   if that result contains a cycle, return it immediately (pass it back up).
+            // (5) 'next' is WHITE: never visited, so go deeper (recursion) and pass a cycle back up
+            if (colour.get(next) == Colour.WHITE) {
+                Optional<List<String>> cycle = visit(next);
+                if (cycle.isPresent()) {
+                    return cycle;
+                }
+            }
 
             // Otherwise 'next' is BLACK: already fully explored, nothing to do.
         }
 
-        // TODO BLANK 6 - leaving the course: everything reachable from it was explored, no cycle.
-        //   Set its colour to BLACK, then remove the LAST element of 'path'
-        //   (hint: path.remove(index) with the index of the last element).
+        // (6) leaving the course: everything reachable from it was explored, no cycle
+        colour.put(course, Colour.BLACK);
+        path.remove(path.size() - 1);
 
         return Optional.empty();
     }
