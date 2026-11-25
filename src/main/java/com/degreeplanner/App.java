@@ -1,7 +1,5 @@
 package com.degreeplanner;
 
-import javax.swing.plaf.LabelUI;
-
 import javafx.application.Application;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
@@ -9,6 +7,12 @@ import javafx.scene.control.Label;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
+/**
+ * The JavaFX entry point. For now it shows a welcome window.
+ *
+ * <p>Step 10: {@code start} will load {@code config/database.properties}, build the objects with
+ * {@link AppContext#create}, and show {@code ui.MainView} with its three screens instead of the welcome window.
+ */
 public class App extends Application {
 
     @Override
