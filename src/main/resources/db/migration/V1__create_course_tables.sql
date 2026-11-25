@@ -1,0 +1,13 @@
+-- V1__create_course_tables.sql
+-- Flyway migration 1: creates the two tables of the curriculum (docs/guide.pdf, section 3.3). Step 7.
+--
+-- WARNING: this file is still a placeholder. Do not run the application against a database before it is
+-- complete: Flyway would record this empty V1 as applied, and an applied migration must never be edited.
+--
+-- To write in step 7:
+--   * table course: code (primary key), name (mandatory), credits (mandatory, positive);
+--   * table prerequisite: one row per link (course_code, prerequisite_code);
+--       - both columns reference course(code), with ON DELETE CASCADE;
+--       - the pair (course_code, prerequisite_code) is the primary key: no duplicate link;
+--       - a CHECK constraint forbids a course being its own prerequisite.
+--   Cycles cannot be prevented here (a cycle spans several rows): PlannerService checks them before inserting.

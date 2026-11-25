@@ -1,0 +1,8 @@
+# Database settings read by DatabaseConfig.load (step 7).
+#
+# Copy this file to config/database.properties and put your own values in the copy.
+# config/database.properties contains a password: it must never be committed.
+
+db.url=jdbc:postgresql://localhost:5432/degree_planner
+db.user=degree_planner
+db.password=change-me

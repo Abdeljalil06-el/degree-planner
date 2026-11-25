@@ -16,6 +16,8 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.release>17</maven.compiler.release>
     <javafx.version>17.0.16</javafx.version>
+    <postgresql.version>42.7.15</postgresql.version>
+    <flyway.version>13.13.0</flyway.version>
   </properties>
 
   <dependencies>
@@ -30,6 +32,26 @@
         <groupId>org.openjfx</groupId>
         <artifactId>javafx-controls</artifactId>
         <version>${javafx.version}</version>
+    </dependency>
+
+    <!-- PostgreSQL JDBC driver: used by DatabaseConfig and the JDBC DAOs -->
+    <dependency>
+      <groupId>org.postgresql</groupId>
+      <artifactId>postgresql</artifactId>
+      <version>${postgresql.version}</version>
+    </dependency>
+
+    <!-- Flyway: runs the SQL migrations of src/main/resources/db/migration (DatabaseMigrator) -->
+    <dependency>
+      <groupId>org.flywaydb</groupId>
+      <artifactId>flyway-core</artifactId>
+      <version>${flyway.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.flywaydb</groupId>
+      <artifactId>flyway-database-postgresql</artifactId>
+      <version>${flyway.version}</version>
+      <scope>runtime</scope>
     </dependency>
 
   </dependencies>
@@ -86,5 +108,22 @@
         </plugin>
       </plugins>
     </pluginManagement>
+
+    <plugins>
+      <!-- Runs the integration tests (*IT classes, which need PostgreSQL) during `mvn verify`.
+           Surefire keeps running the unit tests (*Test classes) during `mvn test`. -->
+      <plugin>
+        <artifactId>maven-failsafe-plugin</artifactId>
+        <version>3.5.6</version>
+        <executions>
+          <execution>
+            <goals>
+              <goal>integration-test</goal>
+              <goal>verify</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
   </build>
 </project>
