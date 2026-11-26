@@ -7,6 +7,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Puts the courses of a {@link PrerequisiteGraph} in an order where every course comes after all of its
@@ -43,27 +45,41 @@ public class TopologicalSorter {
         PriorityQueue<String> ready = new PriorityQueue<>();   // courses with 0 missing, smallest code first
         List<String> order = new ArrayList<>();                // the result, built from left to right
 
-        // TODO BLANK 1 - before anything is taken, count what is missing.
-        //   Loop over graph.getCourses(). For each course, put into 'missing' the number of its prerequisites
-        //   (hint: graph.getPrerequisites(course).size()).
+        // (1) before anything is taken, every course misses all of its prerequisites
+        for (String course : graph.getCourses()) {
+            missing.put(course, graph.getPrerequisites(course).size());
+        }
 
-        // TODO BLANK 2 - the courses with nothing missing can be taken immediately.
-        //   Loop over graph.getCourses() again. If the count of a course in 'missing' is 0, add it to 'ready'.
+        // (2) the courses with nothing missing can be taken immediately
+        for (String course : graph.getCourses()) {
+            if (missing.get(course) == 0) {
+                ready.add(course);
+            }
+        }
 
         while (!ready.isEmpty()) {
             String course = ready.poll();   // removes and returns the alphabetically first ready course
 
-            // TODO BLANK 3 - take the course: add it at the end of 'order'.
+            // (3) take the course
+            order.add(course);
 
-            // TODO BLANK 4 - every course it unlocks now misses one prerequisite less.
-            //   Loop over graph.getDependents(course). For each 'next':
-            //     - put missing.get(next) - 1 back into 'missing' for 'next';
-            //     - if the new count is 0, 'next' is ready: add it to 'ready'.
+            // (4) every course it unlocks now misses one prerequisite less; at 0 it becomes ready
+            for (String next : graph.getDependents(course)) {
+                int stillMissing = missing.get(next) - 1;
+                missing.put(next, stillMissing);
+                if (stillMissing == 0) {
+                    ready.add(next);
+                }
+            }
         }
 
-        // TODO BLANK 5 - some courses never became ready: they are on a cycle, or behind one.
-        //   If 'order' has fewer courses than the graph (hint: graph.getCourses().size()),
-        //   throw a new IllegalStateException whose message contains the word "cycle".
+        // (5) some courses never became ready: they are on a cycle, or behind one
+        if (order.size() < graph.getCourses().size()) {
+            Set<String> stuck = new TreeSet<>(graph.getCourses());
+            stuck.removeAll(order);
+            throw new IllegalStateException(
+                    "no order exists: the graph contains a cycle. Courses on it or behind it: " + stuck);
+        }
 
         return order;
     }
