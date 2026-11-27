@@ -1,13 +1,31 @@
 -- V1__create_course_tables.sql
--- Flyway migration 1: creates the two tables of the curriculum (docs/guide.pdf, section 3.3). Step 7.
+-- Flyway migration 1: the two tables of the curriculum (docs/specifications.md, section 2.3). Step 7.
 --
--- WARNING: this file is still a placeholder. Do not run the application against a database before it is
--- complete: Flyway would record this empty V1 as applied, and an applied migration must never be edited.
+-- Flyway runs this file once per database and records it in the table flyway_schema_history. Never edit it after it
+-- has been applied to a database: Flyway would refuse to start (checksum mismatch). Change the schema with a new file,
+-- V2__<description>.sql, instead.
 --
--- To write in step 7:
---   * table course: code (primary key), name (mandatory), credits (mandatory, positive);
---   * table prerequisite: one row per link (course_code, prerequisite_code);
---       - both columns reference course(code), with ON DELETE CASCADE;
---       - the pair (course_code, prerequisite_code) is the primary key: no duplicate link;
---       - a CHECK constraint forbids a course being its own prerequisite.
---   Cycles cannot be prevented here (a cycle spans several rows): PlannerService checks them before inserting.
+-- Codes use the "C" collation: PostgreSQL then compares and sorts them character by character, by character code,
+-- exactly like String.compareTo in Java (specifications, section 6). With the server's default collation
+-- (French_France.1252 here) ORDER BY would give 'algo' < 'DB' instead of 'DB' < 'algo', and the order would change
+-- from one machine to another.
+--
+-- The constraints repeat the rules already checked in Java (Course constructor, PrerequisiteGraph): they are the last
+-- guard against invalid data, whatever its origin (requirement NFR1). Cycles cannot be prevented here, because a cycle
+-- spans several rows: PlannerService checks them with CycleDetector before inserting a link.
+
+CREATE TABLE course (
+    code    VARCHAR(20) COLLATE "C" PRIMARY KEY,
+    name    VARCHAR(200)            NOT NULL,
+    credits INTEGER                 NOT NULL,
+    CONSTRAINT course_credits_positive CHECK (credits > 0)
+);
+
+-- One row is one link: (course_code, prerequisite_code) = ('PROG2', 'PROG1') means "PROG2 requires PROG1".
+-- Deleting a course deletes every link that mentions it, on either side (ON DELETE CASCADE).
+CREATE TABLE prerequisite (
+    course_code       VARCHAR(20) COLLATE "C" NOT NULL REFERENCES course (code) ON DELETE CASCADE,
+    prerequisite_code VARCHAR(20) COLLATE "C" NOT NULL REFERENCES course (code) ON DELETE CASCADE,
+    PRIMARY KEY (course_code, prerequisite_code),
+    CONSTRAINT prerequisite_not_itself CHECK (course_code <> prerequisite_code)
+);
