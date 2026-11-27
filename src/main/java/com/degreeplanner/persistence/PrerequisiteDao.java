@@ -13,10 +13,13 @@ import java.util.Set;
  */
 public interface PrerequisiteDao {
 
-    /** Every link: course code -> the codes of its prerequisites. */
+    /** Every link: course code -> the codes of its prerequisites. A course without prerequisites is not a key. */
     Map<String, Set<String>> findAll();
 
-    /** Stores "courseCode requires prerequisiteCode". */
+    /**
+     * Stores "courseCode requires prerequisiteCode". Adding a link that already exists has no effect (invariant I3).
+     * An unknown course or a self-loop is refused by the database with a {@link DataAccessException}.
+     */
     void add(String courseCode, String prerequisiteCode);
 
     /** Removes the link "courseCode requires prerequisiteCode", if it exists. */

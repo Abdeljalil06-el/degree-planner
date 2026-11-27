@@ -14,7 +14,7 @@ import java.util.Optional;
  */
 public interface CourseDao {
 
-    /** Every course, ordered by code. */
+    /** Every course, ordered by code in the order of {@code String.compareTo} (specifications, section 6). */
     List<Course> findAll();
 
     /** The course with this code, or an empty Optional if there is none. */
@@ -23,6 +23,9 @@ public interface CourseDao {
     /** Inserts the course, or updates its name and credits if a course with this code already exists. */
     void save(Course course);
 
-    /** Deletes the course and, through ON DELETE CASCADE, every prerequisite link that mentions it. */
+    /**
+     * Deletes the course and, through ON DELETE CASCADE, every prerequisite link that mentions it, on either side.
+     * Deleting an unknown code has no effect.
+     */
     void delete(String code);
 }
