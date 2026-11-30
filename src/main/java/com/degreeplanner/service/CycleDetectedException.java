@@ -14,10 +14,13 @@ public class CycleDetectedException extends RuntimeException {
     private final List<String> cycle;
 
     /**
+     * The message is ready to show, for example "Cycle: ALGO -> PROG1 -> PROG2 -> ALGO".
+     *
      * @param cycle the cycle as returned by {@code CycleDetector.findCycle}: first and last course are the same
      */
     public CycleDetectedException(List<String> cycle) {
-        throw new UnsupportedOperationException("Not implemented yet (step 9)");
+        super("Cycle: " + String.join(" -> ", cycle));
+        this.cycle = List.copyOf(cycle);
     }
 
     /** The courses that form the cycle, first and last course being the same. */

@@ -1,51 +1,227 @@
 package com.degreeplanner.service;
 
-import org.junit.jupiter.api.Disabled;
+import static com.degreeplanner.testsupport.TestGraphs.guideCourses;
+import static com.degreeplanner.testsupport.TestGraphs.guideExample;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.degreeplanner.algorithm.Semester;
+import com.degreeplanner.domain.Course;
+import com.degreeplanner.domain.PrerequisiteGraph;
+import com.degreeplanner.testsupport.InMemoryCourseDao;
+import com.degreeplanner.testsupport.InMemoryPrerequisiteDao;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
  * Specification of {@link PlannerService}, written test-first in step 9.
  *
  * <p>The service is built with {@code InMemoryCourseDao} and {@code InMemoryPrerequisiteDao}
- * (package {@code testsupport}), so these tests need no database. The class is disabled until step 9, so these
- * empty tests are reported as skipped.
+ * (package {@code testsupport}), so these tests need no database. Every test starts from an empty "database";
+ * most of them first save the guide example (8 courses, 7 links) through the service.
  */
-@Disabled("Step 9: tests not written yet")
 class PlannerServiceTest {
+
+    private InMemoryCourseDao courseDao;
+    private InMemoryPrerequisiteDao prerequisiteDao;
+    private PlannerService service;
+
+    @BeforeEach
+    void startFromAnEmptyDatabase() {
+        courseDao = new InMemoryCourseDao();
+        prerequisiteDao = new InMemoryPrerequisiteDao(courseDao);
+        service = new PlannerService(courseDao, prerequisiteDao);
+    }
+
+    // ------------------------------------------------------------------ courses
 
     @Test
     void savedCourseIsListed() {
+        saveGuideExample();
+
+        List<Course> courses = service.findAllCourses();
+
+        assertEquals(List.of("ALGO", "DB", "ENG", "MATH1", "MATH2", "PROG1", "PROG2", "PROJ"), codesOf(courses));
+        Course proj = courses.get(7);
+        assertEquals("Final Project", proj.getName());
+        assertEquals(12, proj.getCredits());
+    }
+
+    @Test
+    void savingAnExistingCodeUpdatesTheCourse() {
+        service.saveCourse(new Course("ENG", "English", 3));
+        service.saveCourse(new Course("ENG", "Academic English", 4));
+
+        List<Course> courses = service.findAllCourses();
+
+        assertEquals(1, courses.size());
+        assertEquals("Academic English", courses.get(0).getName());
+        assertEquals(4, courses.get(0).getCredits());
     }
 
     @Test
     void deletingACourseAlsoDeletesItsLinks() {
+        saveGuideExample();
+
+        service.deleteCourse("ALGO");
+
+        assertEquals(List.of("DB", "ENG", "MATH1", "MATH2", "PROG1", "PROG2", "PROJ"),
+                codesOf(service.findAllCourses()));
+        // Gone: ALGO requires PROG2, ALGO requires MATH1, PROJ requires ALGO.
+        assertEquals(Map.of(
+                "PROG2", Set.of("PROG1"),
+                "MATH2", Set.of("MATH1"),
+                "DB", Set.of("PROG1"),
+                "PROJ", Set.of("DB")), prerequisiteDao.findAll());
     }
+
+    // ------------------------------------------------------------------ prerequisites
 
     @Test
     void loadedGraphContainsEveryCourseAndLink() {
+        saveGuideExample();
+
+        PrerequisiteGraph graph = service.loadGraph();
+
+        PrerequisiteGraph expected = guideExample();
+        assertEquals(expected.getCourses(), graph.getCourses());   // ENG too, although it has no link
+        for (String course : expected.getCourses()) {
+            assertEquals(expected.getPrerequisites(course), graph.getPrerequisites(course),
+                    "prerequisites of " + course);
+        }
     }
 
     @Test
     void linkThatKeepsTheGraphAcyclicIsSaved() {
+        saveGuideExample();
+
+        service.addPrerequisite("PROJ", "ENG");
+
+        assertEquals(Set.of("ALGO", "DB", "ENG"), prerequisiteDao.findAll().get("PROJ"));
     }
 
     @Test
     void linkThatClosesACycleIsRefusedAndNothingIsSaved() {
+        saveGuideExample();
+
+        assertThrows(CycleDetectedException.class, () -> service.addPrerequisite("PROG1", "ALGO"));
+
+        assertEquals(guideLinks(), prerequisiteDao.findAll());
     }
 
     @Test
     void refusalCarriesTheCycleAlgoProg1Prog2Algo() {
+        saveGuideExample();
+
+        CycleDetectedException refusal = assertThrows(CycleDetectedException.class,
+                () -> service.addPrerequisite("PROG1", "ALGO"));
+
+        assertEquals(List.of("ALGO", "PROG1", "PROG2", "ALGO"), refusal.getCycle());
+        assertEquals("Cycle: ALGO -> PROG1 -> PROG2 -> ALGO", refusal.getMessage());
     }
 
     @Test
     void linkToUnknownCourseIsRefused() {
+        saveGuideExample();
+
+        assertThrows(IllegalArgumentException.class, () -> service.addPrerequisite("PROJ", "PHYS"));
+        assertThrows(IllegalArgumentException.class, () -> service.addPrerequisite("PHYS", "PROG1"));
+
+        assertEquals(guideLinks(), prerequisiteDao.findAll());
+    }
+
+    @Test
+    void courseCannotRequireItself() {
+        saveGuideExample();
+
+        assertThrows(IllegalArgumentException.class, () -> service.addPrerequisite("ALGO", "ALGO"));
+
+        assertEquals(guideLinks(), prerequisiteDao.findAll());
     }
 
     @Test
     void removedLinkIsNoLongerInTheGraph() {
+        saveGuideExample();
+
+        service.removePrerequisite("PROJ", "DB");
+
+        PrerequisiteGraph graph = service.loadGraph();
+        assertEquals(Set.of("ALGO"), graph.getPrerequisites("PROJ"));
+        assertEquals(Set.of(), graph.getDependents("DB"));
+        assertTrue(graph.getCourses().contains("DB"), "only the link is removed, not the course");
+    }
+
+    // ------------------------------------------------------------------ analysis
+
+    @Test
+    void courseOrderCriticalPathAndSlackComeFromTheSavedCurriculum() {
+        saveGuideExample();
+
+        assertEquals(List.of("ENG", "MATH1", "MATH2", "PROG1", "DB", "PROG2", "ALGO", "PROJ"), service.courseOrder());
+        assertEquals(List.of("PROG1", "PROG2", "ALGO", "PROJ"), service.criticalPath());
+        assertEquals(Map.of("PROG1", 0, "MATH1", 1, "ENG", 3, "PROG2", 0, "MATH2", 2, "DB", 1, "ALGO", 0, "PROJ", 0),
+                service.slack());
     }
 
     @Test
     void planContainsSemestersCriticalPathAndLowerBound() {
+        saveGuideExample();
+
+        DegreePlan plan = service.planDegree(15, Set.of());
+
+        assertEquals(List.of(
+                new Semester(1, List.of("PROG1", "MATH1", "ENG"), 15),
+                new Semester(2, List.of("PROG2", "DB"), 12),
+                new Semester(3, List.of("ALGO", "MATH2"), 12),
+                new Semester(4, List.of("PROJ"), 12)), plan.semesters());
+        assertEquals(List.of("PROG1", "PROG2", "ALGO", "PROJ"), plan.criticalPath());
+        assertEquals(4, plan.lowerBound());
+    }
+
+    @Test
+    void planSkipsPassedCourses() {
+        saveGuideExample();
+
+        DegreePlan plan = service.planDegree(15, Set.of("PROG1", "MATH1", "ENG"));
+
+        assertEquals(List.of(
+                new Semester(1, List.of("PROG2", "DB"), 12),
+                new Semester(2, List.of("ALGO", "MATH2"), 12),
+                new Semester(3, List.of("PROJ"), 12)), plan.semesters());
+        // Left: 36 credits, so ceil(36 / 15) = 3; longest chain left: PROG2 -> ALGO -> PROJ = 3.
+        assertEquals(3, plan.lowerBound());
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    /** Saves the guide example through the service: its 8 courses, then its 7 links. */
+    private void saveGuideExample() {
+        guideCourses().values().forEach(service::saveCourse);
+        PrerequisiteGraph example = guideExample();
+        for (String course : example.getCourses()) {
+            for (String prerequisite : example.getPrerequisites(course)) {
+                service.addPrerequisite(course, prerequisite);
+            }
+        }
+    }
+
+    /** The 7 links of the guide example, as {@code PrerequisiteDao.findAll} returns them. */
+    private static Map<String, Set<String>> guideLinks() {
+        return Map.of(
+                "PROG2", Set.of("PROG1"),
+                "MATH2", Set.of("MATH1"),
+                "DB", Set.of("PROG1"),
+                "ALGO", Set.of("MATH1", "PROG2"),
+                "PROJ", Set.of("ALGO", "DB"));
+    }
+
+    private static List<String> codesOf(List<Course> courses) {
+        return courses.stream().map(Course::getCode).toList();
     }
 }
