@@ -82,6 +82,33 @@ public class PrerequisiteGraph {
         return Collections.unmodifiableList(result);
     }
 
+    /**
+     * A new graph with only the given courses, for example the courses of one programme. Each requirement group
+     * keeps its alternatives among those courses; this graph is not changed. Step 18 of the build order.
+     *
+     * @throws IllegalArgumentException if a code is unknown, or if a requirement of a kept course has none of its
+     *                                  alternatives among the given courses (it could never be met)
+     */
+    public PrerequisiteGraph restrictedTo(Set<String> codes){
+        PrerequisiteGraph restricted = new PrerequisiteGraph();
+        for (String code : new TreeSet<>(codes)) {
+            requireKnown(code);
+            restricted.addCourse(code);
+        }
+        for (String course : new TreeSet<>(codes)) {
+            for (Set<String> group : getRequirementGroups(course)) {
+                Set<String> kept = new TreeSet<>(group);
+                kept.retainAll(codes);
+                if (kept.isEmpty()) {
+                    throw new IllegalArgumentException(course + " requires one of " + group
+                            + ", and none of them is among the courses kept");
+                }
+                restricted.addGroup(course, Set.copyOf(kept));
+            }
+        }
+        return restricted;
+    }
+
     private void addGroup(String course, Set<String> group){
         groups.get(course).add(group);
         for (String prerequisite : group) {
