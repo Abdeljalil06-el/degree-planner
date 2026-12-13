@@ -1,18 +1,75 @@
-# CircleCI pipeline of Degree Planner (step 13).
+# CircleCI pipeline of Degree Planner.
 #
-# It runs on every push, on every branch, and GitHub shows its result (a green check or a red cross) next to the
-# commit and in the pull request. One job, in two containers:
-#   - cimg/openjdk:17.0  : Java 17 and Maven; the build runs here;
-#   - cimg/postgres:18.7 : a PostgreSQL service for the integration tests, reachable at localhost:5432. It exists
-#                          only while the job runs, so its password below is not a secret.
-# `mvn verify` does everything, in this order: compile, unit tests (Surefire), the integration tests (Failsafe) on
-# that PostgreSQL (TestDatabase first runs the Flyway migrations on the empty database), then the quality check
-# (JaCoCo code coverage). The first failing step stops the job and marks the push red.
+# On every push, on every branch, GitHub shows the result (a green check or a red cross) next to the commit and in
+# the pull request:
+#   unit-tests         compiles and runs the unit tests (Surefire)
+#   integration-tests  runs the integration tests (Failsafe), split across two containers, each with its own
+#                      PostgreSQL; the Flyway migrations run first on the empty database
+#   coverage           merges the coverage data of the three containers and applies the quality gate (JaCoCo)
+# On main, once the tests pass: the Linux (.deb) and Windows (.msi) installers, published as the "latest"
+# pre-release, replaced at every push.
+# On a version tag such as v1.2.0: the same installers, published as a GitHub Release with the sample programme.
+#
+# Publishing needs GITHUB_TOKEN in the project settings of CircleCI: a GitHub token allowed to write the
+# repository's contents. The installers are built by the scripts of the packaging folder, which also run by hand.
 
 version: 2.1
 
+executors:
+  java:
+    docker:
+      - image: cimg/openjdk:17.0
+    environment:
+      MAVEN_OPTS: -Xmx1g
+
+commands:
+  restore-maven-cache:
+    steps:
+      # Dependency caching: reuse the libraries downloaded by the previous runs, as long as pom.xml is unchanged.
+      - restore_cache:
+          keys:
+            - maven-v2-{{ checksum "pom.xml" }}
+            - maven-v2-
+
+  save-maven-cache:
+    steps:
+      - save_cache:
+          key: maven-v2-{{ checksum "pom.xml" }}
+          paths:
+            - ~/.m2/repository
+
+  installer-version:
+    steps:
+      - run:
+          name: Choose the version of the installers
+          command: |
+            # v1.2.0 gives 1.2.0; a build of main gives 0.0.<build number>.
+            if [ -n "${CIRCLE_TAG:-}" ]; then VERSION="${CIRCLE_TAG#v}"; else VERSION="0.0.${CIRCLE_BUILD_NUM}"; fi
+            echo "export INSTALLER_VERSION=${VERSION}" >> "$BASH_ENV"
+            echo "Version ${VERSION}"
+
 jobs:
-  build-and-test:
+  unit-tests:
+    executor: java
+    steps:
+      - checkout
+      - restore-maven-cache
+      - run:
+          name: Compile and run the unit tests
+          command: mvn -B test
+      - save-maven-cache
+      - run:
+          name: Keep the coverage data for the coverage job
+          command: mkdir -p coverage-data && cp target/jacoco.exec coverage-data/unit.exec
+      - persist_to_workspace:
+          root: .
+          paths:
+            - coverage-data
+      - store_test_results:
+          path: target/surefire-reports
+
+  integration-tests:
+    parallelism: 2
     docker:
       - image: cimg/openjdk:17.0
         environment:
@@ -21,6 +78,7 @@ jobs:
           TEST_DB_USER: degree_planner
           TEST_DB_PASSWORD: ci-only-password
           MAVEN_OPTS: -Xmx1g
+      # A PostgreSQL that exists only while the job runs: its password is not a secret.
       - image: cimg/postgres:18.7
         environment:
           POSTGRES_USER: degree_planner
@@ -28,13 +86,7 @@ jobs:
           POSTGRES_DB: degree_planner_test
     steps:
       - checkout
-
-      # Dependency caching: reuse the libraries downloaded by the previous runs, as long as pom.xml is unchanged.
-      - restore_cache:
-          keys:
-            - maven-v1-{{ checksum "pom.xml" }}
-            - maven-v1-
-
+      - restore-maven-cache
       - run:
           name: Wait for PostgreSQL
           command: |
@@ -44,27 +96,126 @@ jobs:
             done
             echo "PostgreSQL did not start within 30 seconds"
             exit 1
-
       - run:
-          name: Build, unit tests, migrations, integration tests, coverage check
-          command: mvn -B verify
-
-      - save_cache:
-          key: maven-v1-{{ checksum "pom.xml" }}
+          name: Run this container's share of the integration tests
+          command: |
+            # Every *IT class, as a class name; CircleCI splits them between the containers by the time each one
+            # took in the previous runs (by name the first time).
+            circleci tests glob "src/test/java/**/*IT.java" \
+              | sed -e 's#^src/test/java/##' -e 's#\.java$##' -e 's#/#.#g' > all-tests.txt
+            circleci tests split --split-by=timings --timings-type=classname all-tests.txt > my-tests.txt
+            echo "This container runs:" && cat my-tests.txt
+            CLASSES="$(sed 's#.*\.##' my-tests.txt | paste -sd, -)"
+            # No unit test here, and no quality gate yet: it is applied once, on the merged data.
+            mvn -B verify -Dtest=NoUnitTests -Dsurefire.failIfNoSpecifiedTests=false \
+              -Dit.test="$CLASSES" -Dcoverage.skip=true
+      - run:
+          name: Keep the coverage data for the coverage job
+          command: mkdir -p coverage-data && cp target/jacoco.exec "coverage-data/integration-${CIRCLE_NODE_INDEX}.exec"
+      - persist_to_workspace:
+          root: .
           paths:
-            - ~/.m2/repository
-
-      # Test results and the coverage report. CircleCI runs these steps even when the build failed, so the failing
-      # test can be read in the "Tests" tab and the report downloaded from the "Artifacts" tab.
-      - store_test_results:
-          path: target/surefire-reports
+            - coverage-data
       - store_test_results:
           path: target/failsafe-reports
+
+  coverage:
+    executor: java
+    steps:
+      - checkout
+      - restore-maven-cache
+      - attach_workspace:
+          at: .
+      - run:
+          name: Merge the coverage of every container and apply the quality gate
+          command: mvn -B compile jacoco:merge@merge-coverage jacoco:report@coverage-report jacoco:check@coverage-check
       - store_artifacts:
           path: target/site/jacoco
           destination: coverage-report
 
+  installer-linux:
+    executor: java
+    steps:
+      - checkout
+      - restore-maven-cache
+      - run:
+          name: Install fakeroot, which jpackage needs to build a .deb
+          command: sudo apt-get update -qq && sudo apt-get install -y -qq fakeroot
+      - installer-version
+      - run:
+          name: Build the Linux installer
+          command: bash packaging/build-installer.sh "$INSTALLER_VERSION"
+      - persist_to_workspace:
+          root: target
+          paths:
+            - installers
+      - store_artifacts:
+          path: target/installers
+
+  installer-windows:
+    machine:
+      image: windows-server-2022-gui:current
+      shell: powershell.exe -ExecutionPolicy Bypass
+    resource_class: windows.medium
+    steps:
+      - checkout
+      - run:
+          name: Install JDK 17, Maven and the WiX Toolset (which jpackage needs to build an .msi)
+          command: choco install temurin17 maven wixtoolset --yes --no-progress
+      - run:
+          name: Build the Windows installer
+          command: |
+            Import-Module "$env:ChocolateyInstall\helpers\chocolateyProfile.psm1"; refreshenv
+            $wix = Get-ChildItem "${env:ProgramFiles(x86)}" -Directory -Filter "WiX Toolset v3*" | Select-Object -First 1
+            if ($wix) { $env:Path += ";$($wix.FullName)\bin" }
+            $version = if ($env:CIRCLE_TAG) { $env:CIRCLE_TAG.TrimStart("v") } else { "0.0.$env:CIRCLE_BUILD_NUM" }
+            .\packaging\build-installer.ps1 -Version $version -Type msi
+      - persist_to_workspace:
+          root: target
+          paths:
+            - installers
+      - store_artifacts:
+          path: target/installers
+
+  publish:
+    docker:
+      - image: cimg/base:current
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - run:
+          name: Install the GitHub CLI
+          command: |
+            curl -fsSL https://github.com/cli/cli/releases/download/v2.107.0/gh_2.107.0_linux_amd64.tar.gz \
+              | tar -xz -C /tmp
+            sudo mv /tmp/gh_2.107.0_linux_amd64/bin/gh /usr/local/bin/gh
+      - run:
+          name: Publish the installers and the sample programme on GitHub
+          command: bash packaging/publish-release.sh "${CIRCLE_TAG:-latest}"
+
 workflows:
-  build-and-test:
+  build-test-release:
     jobs:
-      - build-and-test
+      - unit-tests:
+          filters: &every-branch-and-version-tags
+            tags:
+              only: /^v\d+\.\d+\.\d+$/
+      - integration-tests:
+          filters: *every-branch-and-version-tags
+      - coverage:
+          requires: [unit-tests, integration-tests]
+          filters: *every-branch-and-version-tags
+      - installer-linux:
+          requires: [coverage]
+          filters: &main-and-version-tags
+            branches:
+              only: main
+            tags:
+              only: /^v\d+\.\d+\.\d+$/
+      - installer-windows:
+          requires: [coverage]
+          filters: *main-and-version-tags
+      - publish:
+          requires: [installer-linux, installer-windows]
+          filters: *main-and-version-tags

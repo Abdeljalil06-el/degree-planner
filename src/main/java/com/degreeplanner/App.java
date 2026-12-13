@@ -23,6 +23,7 @@ import com.degreeplanner.ui.StudentsController;
 import com.degreeplanner.ui.StudentsView;
 import com.degreeplanner.ui.TaskRunner;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 import javafx.application.Application;
@@ -33,23 +34,27 @@ import javafx.stage.Stage;
 /**
  * The JavaFX entry point.
  *
- * <p>{@link #start} reads {@code config/database.properties}, builds the objects with {@link AppContext#create}
+ * <p>{@link #start} reads the database settings (see {@link Settings}), builds the objects with {@link AppContext#create}
  * (which also brings the database schema up to date), then shows the screens. If the settings are missing or
  * the database cannot be reached, it explains the problem in a dialog and closes, instead of crashing (FR8).
  * Run it with {@code mvn javafx:run}.
  */
 public class App extends Application {
 
-    /** The database settings, relative to the folder the application is started from (the project folder). */
-    private static final Path SETTINGS = Path.of("config", "database.properties");
 
     private TaskRunner tasks;
 
     @Override
     public void start(Stage stage) {
+        Path settings = Settings.locate(Path.of("").toAbsolutePath(), Path.of(System.getProperty("user.home")));
+        if (!Files.isRegularFile(settings)) {
+            Dialogs.showError("Degree Planner cannot start", Settings.missingMessage(settings));
+            Platform.exit();
+            return;
+        }
         AppContext context;
         try {
-            context = AppContext.create(DatabaseConfig.load(SETTINGS));
+            context = AppContext.create(DatabaseConfig.load(settings));
         } catch (RuntimeException e) { // settings file missing or wrong, database stopped, migration failed
             Dialogs.showError("Degree Planner cannot start", ErrorMessages.of(e));
             Platform.exit();
