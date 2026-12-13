@@ -281,6 +281,56 @@ class SemesterSchedulerTest {
         assertEquals(3, SemesterScheduler.lowerBound(guideExampleWithOneOf(), guideCourses(), 40, Set.of()));
     }
 
+    // ------------------------------------------------------------------ "not before" semesters (step 18)
+
+    @Test
+    void notBeforeHoldsACourseBack() {
+        // What remains after the first year, at 18 credits: DB would go in semester 1; not before 2, it waits.
+        Set<String> passed = Set.of("PROG1", "MATH1", "ENG", "PROG2");
+
+        assertEquals(List.of(
+                new Semester(1, AUTUMN, List.of("ALGO", "DB", "MATH2"), 18),
+                new Semester(2, SPRING, List.of("PROJ"), 12)),
+                SemesterScheduler.schedule(guideExample(), guideCourses(), 18, passed, AUTUMN, Map.of()));
+        assertEquals(List.of(
+                new Semester(1, AUTUMN, List.of("ALGO", "MATH2"), 12),
+                new Semester(2, SPRING, List.of("DB"), 6),
+                new Semester(3, AUTUMN, List.of("PROJ"), 12)),
+                SemesterScheduler.schedule(guideExample(), guideCourses(), 18, passed, AUTUMN, Map.of("DB", 2)));
+    }
+
+    @Test
+    void semestersStayEmptyWhileACourseWaitsForItsSemester() {
+        PrerequisiteGraph graph = graphWith("X");
+        Map<String, Course> courses = coursesWithCredits(new String[] {"X"}, new int[] {6});
+
+        assertEquals(List.of(
+                new Semester(1, AUTUMN, List.of(), 0),
+                new Semester(2, SPRING, List.of(), 0),
+                new Semester(3, AUTUMN, List.of("X"), 6)),
+                SemesterScheduler.schedule(graph, courses, 12, Set.of(), AUTUMN, Map.of("X", 3)));
+    }
+
+    @Test
+    void courseCanWaitForItsSemesterAndThenForItsTerm() {
+        // X is given only in autumn: not before semester 2 (spring), so it waits until semester 3.
+        PrerequisiteGraph graph = graphWith("X");
+        Map<String, Course> courses = Map.of("X", new Course("X", "X", 6, Set.of(AUTUMN)));
+
+        assertEquals(List.of(
+                new Semester(1, AUTUMN, List.of(), 0),
+                new Semester(2, SPRING, List.of(), 0),
+                new Semester(3, AUTUMN, List.of("X"), 6)),
+                SemesterScheduler.schedule(graph, courses, 12, Set.of(), AUTUMN, Map.of("X", 2)));
+    }
+
+    @Test
+    void notBeforeBelowOneIsRefused() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> SemesterScheduler.schedule(
+                guideExample(), guideCourses(), 18, Set.of(), AUTUMN, Map.of("DB", 0)));
+        assertTrue(e.getMessage().contains("DB"));
+    }
+
     // ------------------------------------------------------------------ every rule, on many inputs (step 14)
 
     @Test

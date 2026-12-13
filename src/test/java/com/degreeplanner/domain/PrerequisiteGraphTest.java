@@ -169,6 +169,42 @@ class PrerequisiteGraphTest {
                 () -> graph.getRequirementGroups("ALGO").get(0).add("ALGO"));
     }
 
+    // ------------------------------------------------------------------ the graph of one programme (step 18)
+
+    @Test
+    void restrictedToKeepsOnlyTheGivenCoursesAndTheirLinks() {
+        // B requires A; C requires A or D. Without D, C simply requires A.
+        PrerequisiteGraph graph = graphWith("A", "B", "C", "D");
+        graph.addPrerequisite("B", "A");
+        graph.addOneOf("C", Set.of("A", "D"));
+
+        PrerequisiteGraph restricted = graph.restrictedTo(Set.of("A", "B", "C"));
+
+        assertEquals(Set.of("A", "B", "C"), restricted.getCourses());
+        assertEquals(List.of(Set.of("A")), restricted.getRequirementGroups("B"));
+        assertEquals(List.of(Set.of("A")), restricted.getRequirementGroups("C"));
+        assertEquals(Set.of("B", "C"), restricted.getDependents("A"));
+        assertEquals(Set.of("A", "B", "C", "D"), graph.getCourses());   // the original graph is unchanged
+        assertEquals(List.of(Set.of("A", "D")), graph.getRequirementGroups("C"));
+    }
+
+    @Test
+    void restrictedToRefusesARequirementLeftWithoutAnyCourse() {
+        PrerequisiteGraph graph = graphWith("A", "B");
+        graph.addPrerequisite("B", "A");
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> graph.restrictedTo(Set.of("B")));
+        assertTrue(e.getMessage().contains("B") && e.getMessage().contains("[A]"), e.getMessage());
+    }
+
+    @Test
+    void restrictedToRefusesAnUnknownCourse() {
+        PrerequisiteGraph graph = graphWith("A");
+
+        assertThrows(IllegalArgumentException.class, () -> graph.restrictedTo(Set.of("A", "Z")));
+    }
+
     private static PrerequisiteGraph graphWith(String... codes) {
         PrerequisiteGraph graph = new PrerequisiteGraph();
         for (String code : codes) {

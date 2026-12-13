@@ -2,40 +2,47 @@ package com.degreeplanner.service;
 
 import com.degreeplanner.algorithm.DegreeAudit;
 import com.degreeplanner.algorithm.DegreeAuditor;
+import com.degreeplanner.algorithm.Forecast;
+import com.degreeplanner.algorithm.GraduationForecaster;
+import com.degreeplanner.algorithm.WhatIfResult;
+import com.degreeplanner.algorithm.WhatIfScenario;
+import com.degreeplanner.domain.CalendarTerm;
 import com.degreeplanner.domain.Course;
+import com.degreeplanner.domain.Enrolment;
 import com.degreeplanner.domain.Programme;
 import com.degreeplanner.domain.Student;
-import com.degreeplanner.persistence.CourseDao;
 import com.degreeplanner.persistence.EnrolmentDao;
 import com.degreeplanner.persistence.ProgrammeDao;
 import com.degreeplanner.persistence.StudentDao;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
- * Everything about one student: the degree audit (step 17), later the "what if" mode (step 18) and plan
- * validation (step 19).
+ * Everything about one student: the degree audit (step 17), the plan until graduation and the "what if" mode
+ * (step 18), later plan validation (step 19).
  *
- * <p>Like {@link PlannerService}, it reads through the DAOs, which are passed to the constructor (dependency
- * injection), so the tests can use in-memory fakes instead of PostgreSQL. It keeps no copy of the data.
+ * <p>Like {@link PlannerService}, it reads through objects passed to the constructor (dependency injection), so
+ * the tests can use in-memory fakes instead of PostgreSQL. The courses and the prerequisite graph come from the
+ * {@link PlannerService}, so they are loaded in one place only. It keeps no copy of the data and saves nothing.
  */
 public class StudentService {
 
-    private final CourseDao courseDao;
+    private final PlannerService planner;
     private final StudentDao studentDao;
     private final ProgrammeDao programmeDao;
     private final EnrolmentDao enrolmentDao;
 
     /**
-     * @param courseDao    where courses are stored
+     * @param planner      gives the courses and the prerequisite graph
      * @param studentDao   where students are stored
      * @param programmeDao where programmes and their courses are stored
      * @param enrolmentDao where the students' attempts are stored
      */
-    public StudentService(CourseDao courseDao, StudentDao studentDao, ProgrammeDao programmeDao,
+    public StudentService(PlannerService planner, StudentDao studentDao, ProgrammeDao programmeDao,
                           EnrolmentDao enrolmentDao) {
-        this.courseDao = courseDao;
+        this.planner = planner;
         this.studentDao = studentDao;
         this.programmeDao = programmeDao;
         this.enrolmentDao = enrolmentDao;
@@ -47,15 +54,56 @@ public class StudentService {
      * @throws IllegalArgumentException if no student has this number
      */
     public DegreeAudit audit(String studentNumber) {
+        StudentRecord record = load(studentNumber);
+        return DegreeAuditor.audit(record.programme(), coursesByCode(), record.attempts());
+    }
+
+    /**
+     * The plan of a student until graduation, from the term after their latest attempt.
+     *
+     * @throws IllegalArgumentException if no student has this number, or if the plan cannot be made (see
+     *                                  {@link GraduationForecaster#forecast})
+     */
+    public Forecast forecast(String studentNumber, int maxCreditsPerSemester) {
+        StudentRecord record = load(studentNumber);
+        return GraduationForecaster.forecast(record.programme(), planner.loadGraph(), coursesByCode(),
+                record.attempts(), maxCreditsPerSemester, record.firstPlannedTerm());
+    }
+
+    /**
+     * The plan of a student as it is and if the scenario happens, side by side. Nothing is saved.
+     *
+     * @throws IllegalArgumentException if no student has this number, or if the scenario does not fit the student
+     *                                  (see {@link GraduationForecaster#whatIf})
+     */
+    public WhatIfResult whatIf(String studentNumber, int maxCreditsPerSemester, WhatIfScenario scenario) {
+        StudentRecord record = load(studentNumber);
+        return GraduationForecaster.whatIf(record.programme(), planner.loadGraph(), coursesByCode(),
+                record.attempts(), maxCreditsPerSemester, record.firstPlannedTerm(), scenario);
+    }
+
+    /** What is stored about one student. */
+    private record StudentRecord(Student student, Programme programme, List<Enrolment> attempts) {
+
+        CalendarTerm firstPlannedTerm() {
+            return GraduationForecaster.firstPlannedTerm(student, attempts);
+        }
+    }
+
+    private StudentRecord load(String studentNumber) {
         Student student = studentDao.findByNumber(studentNumber)
                 .orElseThrow(() -> new IllegalArgumentException("unknown student: " + studentNumber));
         Programme programme = programmeDao.findByCode(student.programmeCode())
                 .orElseThrow(() -> new IllegalStateException(   // the foreign key prevents this
                         "the programme " + student.programmeCode() + " of student " + studentNumber + " is missing"));
+        return new StudentRecord(student, programme, enrolmentDao.findByStudent(studentNumber));
+    }
+
+    private Map<String, Course> coursesByCode() {
         Map<String, Course> courses = new HashMap<>();
-        for (Course course : courseDao.findAll()) {
+        for (Course course : planner.findAllCourses()) {
             courses.put(course.getCode(), course);
         }
-        return DegreeAuditor.audit(programme, courses, enrolmentDao.findByStudent(studentNumber));
+        return courses;
     }
 }

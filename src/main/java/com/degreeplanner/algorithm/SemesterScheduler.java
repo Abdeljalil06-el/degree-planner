@@ -40,6 +40,12 @@ public final class SemesterScheduler {
         return schedule(graph, courses, maxCreditsPerSemester, passed, Term.AUTUMN);
     }
 
+    /** Same as {@link #schedule(PrerequisiteGraph, Map, int, Set, Term, Map)}, with no course held back. */
+    public static List<Semester> schedule(PrerequisiteGraph graph, Map<String, Course> courses,
+                                          int maxCreditsPerSemester, Set<String> passed, Term first) {
+        return schedule(graph, courses, maxCreditsPerSemester, passed, first, Map.of());
+    }
+
     /**
      * Plans every course that has not been passed yet.
      *
@@ -48,15 +54,25 @@ public final class SemesterScheduler {
      * @param maxCreditsPerSemester the credit limit of one semester
      * @param passed                the codes of the courses already passed; they are not planned again
      * @param first                 the term of semester 1
+     * @param notBefore             course code -> the first semester it may be planned in, for a course held back
+     *                              by the "what if" mode (step 18); a course not in the map may start in semester 1
      * @return the planned semesters, numbered from 1; empty if every course is already passed
      * @throws IllegalArgumentException if the limit is not positive, if a course to plan has no {@link Course}
-     *                                  in {@code courses}, or if one course to plan alone exceeds the limit
+     *                                  in {@code courses}, if one course to plan alone exceeds the limit, or if a
+     *                                  "not before" semester is below 1
      * @throws IllegalStateException    if the graph contains a cycle
      */
     public static List<Semester> schedule(PrerequisiteGraph graph, Map<String, Course> courses,
-                                          int maxCreditsPerSemester, Set<String> passed, Term first) {
+                                          int maxCreditsPerSemester, Set<String> passed, Term first,
+                                          Map<String, Integer> notBefore) {
         requirePositive(maxCreditsPerSemester);
         Objects.requireNonNull(first, "first");
+        notBefore.forEach((course, semester) -> {
+            if (semester < 1) {
+                throw new IllegalArgumentException("semesters are numbered from 1, but " + course
+                        + " is held back until semester " + semester);
+            }
+        });
         Map<String, Integer> tail = CriticalPathCalculator.tails(graph);   // throws IllegalStateException on a cycle
 
         Set<String> done = new HashSet<>(passed);                 // passed before the semester being planned
@@ -79,15 +95,18 @@ public final class SemesterScheduler {
                 .thenComparing(Comparator.naturalOrder());
 
         List<Semester> plan = new ArrayList<>();
-        boolean previousWasEmpty = false;
+        boolean previousWasEmpty = false;   // empty, and not because a course was held back
         while (!remaining.isEmpty()) {
             int number = plan.size() + 1;
             Term term = Term.ofSemester(number, first);
 
-            // (1) available: every requirement group met in an earlier semester, and given in this term
+            // (1) available: every requirement group met in an earlier semester, given in this term, not held back
             List<String> available = new ArrayList<>();
+            boolean someoneHeldBack = false;
             for (String course : remaining) {
-                if (requirementsMet(graph, course, done) && courseOf(courses, course).isOfferedIn(term)) {
+                if (notBefore.getOrDefault(course, 1) > number) {
+                    someoneHeldBack = true;
+                } else if (requirementsMet(graph, course, done) && courseOf(courses, course).isOfferedIn(term)) {
                     available.add(course);
                 }
             }
@@ -103,7 +122,10 @@ public final class SemesterScheduler {
                     used += credits;
                 }
             }
-            if (taken.isEmpty()) {
+            if (taken.isEmpty() && someoneHeldBack) {
+                // Waiting for a course held back: allowed as often as needed, the "not before" semester comes.
+                previousWasEmpty = false;
+            } else if (taken.isEmpty()) {
                 // Allowed once: what is ready is not given in this term. Every course is given at least once a
                 // year and fits under the limit, so the next semester always takes something; guards against
                 // looping forever.
