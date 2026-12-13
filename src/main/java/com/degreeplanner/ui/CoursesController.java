@@ -10,7 +10,7 @@ import java.util.Optional;
  *
  * <p>The form is checked on the JavaFX thread, before anything is sent (missing fields, credits that are not a
  * number, a code longer than the database column). Every call to the service runs through {@link TaskRunner}, so a
- * slow database never freezes the window (NFR5). Errors are shown with {@link Dialogs}. Step 10 of the build order.
+ * slow database never freezes the window (NFR5). Errors are shown with {@link Dialogs}.
  */
 public class CoursesController {
 
@@ -40,14 +40,21 @@ public class CoursesController {
         tasks.run(service::findAllCourses, view::showCourses, error -> showError("Courses not loaded", error));
     }
 
-    /** Builds a {@code Course} from the form and saves it (new code: added; existing code: updated). */
+    /**
+     * Builds a {@code Course} from the form, with the terms ticked, and saves it (new code: added; existing code:
+     * updated).
+     */
     public void saveCourse() {
         Course course;
         try {
+            if (view.enteredTerms().isEmpty()) {
+                throw new IllegalArgumentException("Tick at least one term: autumn, spring or both");
+            }
             course = new Course(
                     Inputs.requiredText(view.enteredCode(), "Code", CODE_LENGTH),
                     Inputs.requiredText(view.enteredName(), "Name", NAME_LENGTH),
-                    Inputs.wholeNumber(view.enteredCredits(), "Credits"));
+                    Inputs.wholeNumber(view.enteredCredits(), "Credits"),
+                    view.enteredTerms());
         } catch (IllegalArgumentException e) { // the form, or a rule of Course (credits > 0)
             showError("Course not saved", e);
             return;
@@ -78,7 +85,14 @@ public class CoursesController {
         }, courses -> {
             view.showCourses(courses);
             view.clearForm();
-        }, error -> showError("Course not deleted", error));
+        }, error -> {
+            if (ErrorMessages.isStillInUse(error)) {
+                Dialogs.showError("Course not deleted", "Students have results in " + code
+                        + ", and results are never deleted. The course stays in the catalogue.");
+            } else {
+                showError("Course not deleted", error);
+            }
+        });
     }
 
     private static void showError(String title, Throwable error) {

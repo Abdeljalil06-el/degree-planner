@@ -1,15 +1,21 @@
 package com.degreeplanner.ui;
 
 import com.degreeplanner.domain.Course;
+import com.degreeplanner.domain.Term;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
@@ -18,12 +24,12 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 /**
- * The Courses screen (FR1): a {@code TableView} of courses (code, name, credits), a form to enter or edit a course,
- * and Save, New and Delete buttons. Selecting a row copies the course into the form, so it can be edited; saving a
- * code that already exists updates that course.
+ * The Courses screen (FR1): a {@code TableView} of courses (code, name, credits, the terms they are given in), a
+ * form to enter or edit a course, and Save, New and Delete buttons. Selecting a row copies the course into the form,
+ * so it can be edited; saving a code that already exists updates that course.
  *
  * <p>It only builds and exposes the controls; it never calls the service. {@link CoursesController} reacts to the
- * buttons (Passive View). Step 10 of the build order.
+ * buttons (Passive View).
  */
 public class CoursesView {
 
@@ -31,6 +37,8 @@ public class CoursesView {
     private final TextField code = new TextField();
     private final TextField name = new TextField();
     private final TextField credits = new TextField();
+    private final CheckBox autumn = new CheckBox("Autumn");
+    private final CheckBox spring = new CheckBox("Spring");
     private final Button save = new Button("Save");
     private final Button newCourse = new Button("New");
     private final Button delete = new Button("Delete");
@@ -43,11 +51,29 @@ public class CoursesView {
         nameColumn.setCellValueFactory(row -> new ReadOnlyStringWrapper(row.getValue().getName()));
         TableColumn<Course, Integer> creditsColumn = new TableColumn<>("Credits");
         creditsColumn.setCellValueFactory(row -> new ReadOnlyObjectWrapper<>(row.getValue().getCredits()));
+        TableColumn<Course, Set<Term>> termsColumn = new TableColumn<>("Given in");
+        termsColumn.setCellValueFactory(row -> new ReadOnlyObjectWrapper<>(row.getValue().getOfferedIn()));
+        termsColumn.setCellFactory(column -> new TableCell<>() {
+            @Override
+            protected void updateItem(Set<Term> terms, boolean empty) {
+                super.updateItem(terms, empty);
+                setText(null);
+                if (empty || terms == null) {
+                    setGraphic(null);
+                } else if (terms.size() == Term.values().length) {
+                    setGraphic(new Label("both terms"));
+                } else {
+                    setGraphic(Visuals.termBadge(terms.iterator().next()));
+                }
+            }
+        });
         codeColumn.setMaxWidth(1500);
-        creditsColumn.setMaxWidth(1000);
+        creditsColumn.setMaxWidth(900);
+        termsColumn.setMaxWidth(1300);
         table.getColumns().add(codeColumn);
         table.getColumns().add(nameColumn);
         table.getColumns().add(creditsColumn);
+        table.getColumns().add(termsColumn);
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         table.setPlaceholder(new Label("No course yet: fill in the form below and click Save."));
         table.getSelectionModel().selectedItemProperty().addListener((observable, old, course) -> {
@@ -55,6 +81,8 @@ public class CoursesView {
                 code.setText(course.getCode());
                 name.setText(course.getName());
                 credits.setText(String.valueOf(course.getCredits()));
+                autumn.setSelected(course.isOfferedIn(Term.AUTUMN));
+                spring.setSelected(course.isOfferedIn(Term.SPRING));
             }
         });
 
@@ -63,22 +91,23 @@ public class CoursesView {
         credits.setPromptText("Credits, e.g. 6");
         code.setPrefColumnCount(9);
         credits.setPrefColumnCount(7);
+        autumn.setSelected(true);
+        spring.setSelected(true);
         newCourse.setOnAction(event -> {
             table.getSelectionModel().clearSelection();
             clearForm();
             code.requestFocus();
         });
-        HBox form = new HBox(8, code, name, credits, save, newCourse, delete);
+        HBox terms = new HBox(10, new Label("Given in"), autumn, spring);
+        terms.setAlignment(Pos.CENTER_LEFT);
+        HBox form = new HBox(8, code, name, credits, terms, save, newCourse, delete);
+        form.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(name, Priority.ALWAYS);
 
-        Label title = new Label("Courses");
-        title.getStyleClass().add("screen-title");
-        Label hint = new Label("Select a row to edit it: saving an existing code updates its name and credits. "
-                + "Deleting a course also deletes its prerequisite links.");
-        hint.getStyleClass().add("hint");
-        hint.setWrapText(true);
-
-        root = new VBox(title, table, form, hint);
+        root = new VBox(Visuals.screenTitle("Courses"), table, form,
+                Visuals.hint("Select a row to edit it: saving an existing code updates the course. "
+                        + "Untick a term when the course is only given in the other one. "
+                        + "Deleting a course also deletes its requirements."));
         root.getStyleClass().add("screen");
         VBox.setVgrow(table, Priority.ALWAYS);
 
@@ -86,6 +115,8 @@ public class CoursesView {
         code.setId("courseCode");
         name.setId("courseName");
         credits.setId("courseCredits");
+        autumn.setId("courseAutumn");
+        spring.setId("courseSpring");
         save.setId("saveCourse");
         delete.setId("deleteCourse");
     }
@@ -120,11 +151,25 @@ public class CoursesView {
         return credits.getText();
     }
 
-    /** Empties the form after a course was saved or deleted. */
+    /** The terms ticked in the form; empty if none is ticked. */
+    public Set<Term> enteredTerms() {
+        Set<Term> terms = EnumSet.noneOf(Term.class);
+        if (autumn.isSelected()) {
+            terms.add(Term.AUTUMN);
+        }
+        if (spring.isSelected()) {
+            terms.add(Term.SPRING);
+        }
+        return terms;
+    }
+
+    /** Empties the form after a course was saved or deleted; a new course is given in both terms. */
     public void clearForm() {
         code.clear();
         name.clear();
         credits.clear();
+        autumn.setSelected(true);
+        spring.setSelected(true);
     }
 
     /** What happens when the user clicks Save, or presses Enter in the form. */

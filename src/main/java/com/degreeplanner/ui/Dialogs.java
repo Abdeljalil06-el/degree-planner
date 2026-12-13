@@ -24,6 +24,15 @@ public final class Dialogs {
         alert.showAndWait();
     }
 
+    /** Tells the user that something went well, for example where an exported file was saved. */
+    public static void showInfo(String title, String message) {
+        Alert alert = new Alert(Alert.AlertType.INFORMATION, message, ButtonType.OK);
+        alert.setTitle(title);
+        alert.setHeaderText(title);
+        alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
+        alert.showAndWait();
+    }
+
     /** Asks the user to confirm an action, for example deleting a course; true if confirmed. */
     public static boolean confirm(String title, String message) {
         Alert alert = new Alert(Alert.AlertType.CONFIRMATION, message, ButtonType.OK, ButtonType.CANCEL);

@@ -6,8 +6,7 @@ import com.degreeplanner.service.CycleDetectedException;
 /**
  * Turns an exception into the text of an error dialog (FR8).
  *
- * <p>It contains no JavaFX code, so it is unit-tested without a window ({@code ErrorMessagesTest}). Step 10 of the
- * build order.
+ * <p>It contains no JavaFX code, so it is unit-tested without a window ({@code ErrorMessagesTest}).
  */
 public final class ErrorMessages {
 
@@ -42,6 +41,17 @@ public final class ErrorMessages {
             return "Unexpected error: " + error.getClass().getSimpleName();
         }
         return Character.toUpperCase(message.charAt(0)) + message.substring(1);
+    }
+
+    /**
+     * True when the database refused a deletion because other rows still use the deleted one: a programme that
+     * students follow, a course with results. PostgreSQL reports it with the SQL state 23503 (foreign key violation),
+     * so the screen can say what to do instead of showing the database's own words.
+     */
+    public static boolean isStillInUse(Throwable error) {
+        return error instanceof DataAccessException
+                && rootCause(error) instanceof java.sql.SQLException sql
+                && "23503".equals(sql.getSQLState());
     }
 
     /** The deepest cause: for a database error, the exception of the PostgreSQL driver. */

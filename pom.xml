@@ -21,6 +21,8 @@
     <testcontainers.version>2.0.5</testcontainers.version>
     <jacoco.version>0.8.16</jacoco.version>
     <coverage.minimum>0.90</coverage.minimum>
+    <!-- true in a CI container that runs only part of the tests: the gate is checked once, on the merged data -->
+    <coverage.skip>false</coverage.skip>
   </properties>
 
   <dependencies>
@@ -157,8 +159,8 @@
             </goals>
           </execution>
           <!-- Fails the build when less than coverage.minimum of the lines are run by the tests. The JavaFX screens
-               (App, views, controllers, Dialogs) need a display, so they are checked by hand and left out of the
-               rule; it covers everything else: domain, algorithms, persistence, service and the UI helpers. -->
+               (App, Launcher, views, controllers, Dialogs) need a display, so they are checked by hand and left out
+               of the rule; it covers everything else: domain, algorithms, persistence, service and the UI helpers. -->
           <execution>
             <id>coverage-check</id>
             <phase>verify</phase>
@@ -166,8 +168,10 @@
               <goal>check</goal>
             </goals>
             <configuration>
+              <skip>${coverage.skip}</skip>
               <excludes>
                 <exclude>com/degreeplanner/App.class</exclude>
+                <exclude>com/degreeplanner/Launcher.class</exclude>
                 <exclude>com/degreeplanner/ui/*View*.class</exclude>
                 <exclude>com/degreeplanner/ui/*Controller*.class</exclude>
                 <exclude>com/degreeplanner/ui/Dialogs.class</exclude>
@@ -186,8 +190,63 @@
               </rules>
             </configuration>
           </execution>
+          <!-- On CircleCI the tests run in several containers, each writing its own coverage data into
+               coverage-data/. This merges them into target/jacoco.exec, for the report and the gate. Run with
+               `mvn jacoco:merge@merge-coverage`. -->
+          <execution>
+            <id>merge-coverage</id>
+            <goals>
+              <goal>merge</goal>
+            </goals>
+            <configuration>
+              <fileSets>
+                <fileSet>
+                  <directory>${project.basedir}/coverage-data</directory>
+                  <includes>
+                    <include>*.exec</include>
+                  </includes>
+                </fileSet>
+              </fileSets>
+              <destFile>${project.build.directory}/jacoco.exec</destFile>
+            </configuration>
+          </execution>
         </executions>
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <!-- `mvn -Pinstaller package` puts the application's jar and every library it needs at run time into
+         target/installer-input: what jpackage turns into an installer (see the packaging folder). -->
+    <profile>
+      <id>installer</id>
+      <build>
+        <plugins>
+          <plugin>
+            <artifactId>maven-jar-plugin</artifactId>
+            <configuration>
+              <outputDirectory>${project.build.directory}/installer-input</outputDirectory>
+            </configuration>
+          </plugin>
+          <plugin>
+            <artifactId>maven-dependency-plugin</artifactId>
+            <version>3.11.0</version>
+            <executions>
+              <execution>
+                <id>installer-libraries</id>
+                <phase>package</phase>
+                <goals>
+                  <goal>copy-dependencies</goal>
+                </goals>
+                <configuration>
+                  <outputDirectory>${project.build.directory}/installer-input</outputDirectory>
+                  <includeScope>runtime</includeScope>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

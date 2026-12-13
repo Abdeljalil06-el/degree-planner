@@ -1,7 +1,19 @@
-/* Style of the Degree Planner window, loaded by MainView. Colours: dark slate, slate, UM6P orange for critical courses. */
+/*
+ * Style of the Degree Planner window, loaded by MainView.
+ *
+ * The look borrows from transit maps: a course is a "station", its code set in Bahnschrift (the DIN-style signage
+ * face of Windows; other systems fall back to their default face), with a badge for the term it is given in.
+ * Colours carry meaning and nothing else:
+ *   ink    #263238  text, outlines        slate  #546E7A  secondary text, ordinary links
+ *   paper  #F3F5F7  window background     card   #FFFFFF  panels
+ *   orange #D7492A  the critical path, and only that (the UM6P colour)
+ *   ochre  #8A5216 on #F3E3CF  autumn     green  #2F6B3E on #DCEFE0  spring
+ *   red    #B3261E  a broken rule (plan validation, refused input)
+ */
 
 .root {
     -fx-font-size: 13px;
+    -fx-background-color: #F3F5F7;
 }
 
 .screen {
@@ -10,7 +22,8 @@
 }
 
 .screen-title {
-    -fx-font-size: 20px;
+    -fx-font-family: "Bahnschrift";
+    -fx-font-size: 22px;
     -fx-font-weight: bold;
     -fx-text-fill: #263238;
 }
@@ -30,7 +43,66 @@
     -fx-text-fill: #263238;
 }
 
-/* Plan screen: one card per semester, one chip per course, on the window's own background */
+.error-text {
+    -fx-text-fill: #B3261E;
+}
+
+.panel {
+    -fx-background-color: white;
+    -fx-background-radius: 8;
+    -fx-border-color: #DDE3E8;
+    -fx-border-radius: 8;
+    -fx-padding: 12;
+}
+
+/* ---------------------------------------------------------------- stations and term badges */
+
+.station {
+    -fx-background-color: white;
+    -fx-background-radius: 6;
+    -fx-border-color: #263238;
+    -fx-border-width: 1.5;
+    -fx-border-radius: 6;
+    -fx-padding: 3 8 3 8;
+    -fx-spacing: 6;
+    -fx-alignment: center-left;
+}
+
+.station-code {
+    -fx-font-family: "Bahnschrift";
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #263238;
+}
+
+.station.critical {
+    -fx-border-color: #D7492A;
+    -fx-border-width: 2.5;
+}
+
+.term-badge {
+    -fx-background-radius: 8;
+    -fx-padding: 0 6 0 6;
+    -fx-font-size: 11px;
+}
+
+.term-autumn {
+    -fx-background-color: #F3E3CF;
+    -fx-text-fill: #8A5216;
+}
+
+.term-spring {
+    -fx-background-color: #DCEFE0;
+    -fx-text-fill: #2F6B3E;
+}
+
+.or-word {
+    -fx-text-fill: #546E7A;
+    -fx-font-style: italic;
+}
+
+/* ---------------------------------------------------------------- plan: one card per semester, one chip per course */
+
 .plan-scroll,
 .plan-scroll > .viewport {
     -fx-background-color: transparent;
@@ -46,7 +118,19 @@
     -fx-min-width: 140;
 }
 
+.semester.over-limit {
+    -fx-border-color: #B3261E;
+    -fx-border-width: 2;
+}
+
+.semester.drop-target {
+    -fx-border-color: #263238;
+    -fx-border-style: segments(6, 4);
+    -fx-border-width: 2;
+}
+
 .semester-title {
+    -fx-font-family: "Bahnschrift";
     -fx-font-weight: bold;
     -fx-text-fill: #263238;
 }
@@ -60,6 +144,7 @@
     -fx-background-radius: 12;
     -fx-padding: 3 10 3 10;
     -fx-text-fill: white;
+    -fx-font-family: "Bahnschrift";
     -fx-font-weight: bold;
 }
 
@@ -67,15 +152,116 @@
     -fx-background-color: #D7492A;
 }
 
+.course-chip.invalid {
+    -fx-border-color: #B3261E;
+    -fx-border-width: 2.5;
+    -fx-border-radius: 12;
+}
+
+.course-chip.draggable {
+    -fx-cursor: open-hand;
+}
+
 .legend-dot {
     -fx-fill: #D7492A;
 }
 
-/* Analysis screen: critical courses (slack 0) */
+/* ---------------------------------------------------------------- analysis: critical courses (slack 0) */
+
 .table-row-cell.critical {
     -fx-background-color: #FBE3DD;
 }
 
 .table-row-cell.critical:selected {
     -fx-background-color: #D7492A;
+}
+
+/* ---------------------------------------------------------------- map: the prerequisite graph as a transit map */
+
+.map-canvas {
+    -fx-background-color: white;
+}
+
+.map-layer-title {
+    -fx-font-family: "Bahnschrift";
+    -fx-font-size: 13px;
+    -fx-text-fill: #546E7A;
+}
+
+.map-edge {
+    -fx-stroke: #90A4AE;
+    -fx-stroke-width: 1.6;
+    -fx-fill: transparent;
+}
+
+.map-edge.one-of {
+    -fx-stroke-dash-array: 6 5;
+}
+
+.map-edge.critical {
+    -fx-stroke: #D7492A;
+    -fx-stroke-width: 5;
+    -fx-stroke-line-cap: round;
+}
+
+.map-edge.highlighted {
+    -fx-stroke: #263238;
+    -fx-stroke-width: 2.6;
+}
+
+.map-edge.critical.highlighted {
+    -fx-stroke: #D7492A;
+    -fx-stroke-width: 5;
+}
+
+.map-arrow {
+    -fx-fill: #90A4AE;
+}
+
+.map-arrow.critical {
+    -fx-fill: #D7492A;
+}
+
+.map-arrow.highlighted {
+    -fx-fill: #263238;
+}
+
+.map-arrow.critical.highlighted {
+    -fx-fill: #D7492A;
+}
+
+.dimmed {
+    -fx-opacity: 0.22;
+}
+
+/* ---------------------------------------------------------------- students: audit and "what if" */
+
+.big-number {
+    -fx-font-family: "Bahnschrift";
+    -fx-font-size: 30px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #263238;
+}
+
+.big-number.later {
+    -fx-text-fill: #B3261E;
+}
+
+.progress-completed > .bar {
+    -fx-background-color: #263238;
+    -fx-background-insets: 0;
+    -fx-background-radius: 4;
+}
+
+.progress-in-progress > .bar {
+    -fx-background-color: #90A4AE;
+    -fx-background-insets: 0;
+    -fx-background-radius: 4;
+}
+
+.progress-completed > .track,
+.progress-in-progress > .track {
+    -fx-background-color: #E4E9ED;
+    -fx-background-insets: 0;
+    -fx-background-radius: 4;
 }

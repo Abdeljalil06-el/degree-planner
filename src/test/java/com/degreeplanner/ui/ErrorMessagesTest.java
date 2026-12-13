@@ -1,6 +1,7 @@
 package com.degreeplanner.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.degreeplanner.persistence.DataAccessException;
@@ -42,5 +43,14 @@ class ErrorMessagesTest {
     @Test
     void unexpectedErrorWithoutMessageIsNamed() {
         assertEquals("Unexpected error: NullPointerException", ErrorMessages.of(new NullPointerException()));
+    }
+
+    @Test
+    void deletionRefusedBecauseTheRowIsStillUsedIsRecognised() {
+        SQLException stillUsed = new SQLException("update or delete violates foreign key constraint", "23503");
+
+        assertTrue(ErrorMessages.isStillInUse(new DataAccessException("Could not delete programme BSC", stillUsed)));
+        assertFalse(ErrorMessages.isStillInUse(new DataAccessException("Could not read", new SQLException("down"))));
+        assertFalse(ErrorMessages.isStillInUse(new IllegalArgumentException("not a database error")));
     }
 }
