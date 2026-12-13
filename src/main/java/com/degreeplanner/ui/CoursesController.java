@@ -1,14 +1,22 @@
 package com.degreeplanner.ui;
 
+import com.degreeplanner.domain.Course;
 import com.degreeplanner.service.PlannerService;
+
+import java.util.Optional;
 
 /**
  * Connects {@link CoursesView} to {@link PlannerService}: reads the form, calls the service, refreshes the table.
  *
- * <p>Every call to the service runs through {@link TaskRunner}, so a slow database never freezes the window (NFR5).
- * Errors (invalid credits, blank code, database failure) are shown with {@link Dialogs}. Step 10 of the build order.
+ * <p>The form is checked on the JavaFX thread, before anything is sent (missing fields, credits that are not a
+ * number, a code longer than the database column). Every call to the service runs through {@link TaskRunner}, so a
+ * slow database never freezes the window (NFR5). Errors are shown with {@link Dialogs}. Step 10 of the build order.
  */
 public class CoursesController {
+
+    /** Sizes of the columns course.code and course.name (migration V1). */
+    private static final int CODE_LENGTH = 20;
+    private static final int NAME_LENGTH = 200;
 
     private final CoursesView view;
     private final PlannerService service;
@@ -22,21 +30,58 @@ public class CoursesController {
 
     /** Connects the buttons to the methods below and loads the table once. */
     public void initialize() {
-        throw new UnsupportedOperationException("Not implemented yet (step 10)");
+        view.setOnSave(this::saveCourse);
+        view.setOnDelete(this::deleteSelectedCourse);
+        refresh();
     }
 
     /** Reloads every course from the service and shows it in the table. */
     public void refresh() {
-        throw new UnsupportedOperationException("Not implemented yet (step 10)");
+        tasks.run(service::findAllCourses, view::showCourses, error -> showError("Courses not loaded", error));
     }
 
-    /** Builds a {@code Course} from the form and saves it; invalid input is reported, not saved. */
-    public void addCourse() {
-        throw new UnsupportedOperationException("Not implemented yet (step 10)");
+    /** Builds a {@code Course} from the form and saves it (new code: added; existing code: updated). */
+    public void saveCourse() {
+        Course course;
+        try {
+            course = new Course(
+                    Inputs.requiredText(view.enteredCode(), "Code", CODE_LENGTH),
+                    Inputs.requiredText(view.enteredName(), "Name", NAME_LENGTH),
+                    Inputs.wholeNumber(view.enteredCredits(), "Credits"));
+        } catch (IllegalArgumentException e) { // the form, or a rule of Course (credits > 0)
+            showError("Course not saved", e);
+            return;
+        }
+        tasks.run(() -> {
+            service.saveCourse(course);
+            return service.findAllCourses();
+        }, courses -> {
+            view.showCourses(courses);
+            view.clearForm();
+        }, error -> showError("Course not saved", error));
     }
 
     /** Deletes the selected course, after asking the user to confirm. */
     public void deleteSelectedCourse() {
-        throw new UnsupportedOperationException("Not implemented yet (step 10)");
+        Optional<Course> selected = view.selectedCourse();
+        if (selected.isEmpty()) {
+            Dialogs.showError("No course selected", "Select a course in the table first.");
+            return;
+        }
+        String code = selected.get().getCode();
+        if (!Dialogs.confirm("Delete " + code, "Delete " + code + " and every prerequisite link that mentions it?")) {
+            return;
+        }
+        tasks.run(() -> {
+            service.deleteCourse(code);
+            return service.findAllCourses();
+        }, courses -> {
+            view.showCourses(courses);
+            view.clearForm();
+        }, error -> showError("Course not deleted", error));
+    }
+
+    private static void showError(String title, Throwable error) {
+        Dialogs.showError(title, ErrorMessages.of(error));
     }
 }

@@ -2,10 +2,14 @@ package com.degreeplanner.ui;
 
 import com.degreeplanner.service.PlannerService;
 
+import java.util.Set;
+
 /**
  * Connects {@link PlanView} to {@link PlannerService}: reads the credit limit and the passed courses, asks the
- * service for a {@code DegreePlan}, and shows it. Planning runs through {@link TaskRunner}. Step 10 of the build
- * order.
+ * service for a {@code DegreePlan}, and shows it. Planning runs through {@link TaskRunner}.
+ *
+ * <p>The limit is read on the JavaFX thread (it must be a whole number); its rules (positive, at least the credits
+ * of every course) are checked by {@code SemesterScheduler} and reported in a dialog. Step 10 of the build order.
  */
 public class PlanController {
 
@@ -21,16 +25,32 @@ public class PlanController {
 
     /** Connects the Plan button and loads the list of courses once. */
     public void initialize() {
-        throw new UnsupportedOperationException("Not implemented yet (step 10)");
+        view.setOnPlan(this::plan);
+        refresh();
     }
 
-    /** Reloads the courses shown in the check list. */
+    /** Reloads the courses shown in the check list, and removes a plan that may no longer match them. */
     public void refresh() {
-        throw new UnsupportedOperationException("Not implemented yet (step 10)");
+        tasks.run(service::findAllCourses, courses -> {
+            view.showCourses(courses);
+            view.clearPlan();
+        }, error -> showError("Courses not loaded", error));
     }
 
     /** Builds a plan from the current inputs and shows it; invalid input is reported. */
     public void plan() {
-        throw new UnsupportedOperationException("Not implemented yet (step 10)");
+        int limit;
+        try {
+            limit = Inputs.wholeNumber(view.enteredCreditLimit(), "Credit limit");
+        } catch (IllegalArgumentException e) {
+            showError("No plan", e);
+            return;
+        }
+        Set<String> passed = view.passedCourses();
+        tasks.run(() -> service.planDegree(limit, passed), view::showPlan, error -> showError("No plan", error));
+    }
+
+    private static void showError(String title, Throwable error) {
+        Dialogs.showError(title, ErrorMessages.of(error));
     }
 }
