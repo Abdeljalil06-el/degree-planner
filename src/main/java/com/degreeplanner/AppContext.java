@@ -1,7 +1,13 @@
 package com.degreeplanner;
 
+import com.degreeplanner.persistence.DataAccessException;
 import com.degreeplanner.persistence.DatabaseConfig;
+import com.degreeplanner.persistence.DatabaseMigrator;
+import com.degreeplanner.persistence.JdbcCourseDao;
+import com.degreeplanner.persistence.JdbcPrerequisiteDao;
 import com.degreeplanner.service.PlannerService;
+
+import javax.sql.DataSource;
 
 /**
  * The composition root: the one place where the application's objects are created and connected.
@@ -24,9 +30,14 @@ public final class AppContext {
      *
      * @param config where the database is and how to log in
      * @return a context whose service is ready to use
+     * @throws DataAccessException if the database cannot be reached or its schema cannot be brought up to date
      */
     public static AppContext create(DatabaseConfig config) {
-        throw new UnsupportedOperationException("Not implemented yet (step 10)");
+        DataSource dataSource = config.dataSource();
+        DatabaseMigrator.migrate(dataSource); // creates the tables on the first start, then does nothing
+        PlannerService service =
+                new PlannerService(new JdbcCourseDao(dataSource), new JdbcPrerequisiteDao(dataSource));
+        return new AppContext(service);
     }
 
     /** The service the screens use for every action. */

@@ -1,0 +1,81 @@
+/* Style of the Degree Planner window, loaded by MainView. Colours: dark slate, slate, UM6P orange for critical courses. */
+
+.root {
+    -fx-font-size: 13px;
+}
+
+.screen {
+    -fx-padding: 16;
+    -fx-spacing: 12;
+}
+
+.screen-title {
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #263238;
+}
+
+.section-title {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #263238;
+}
+
+.hint {
+    -fx-text-fill: #546E7A;
+}
+
+.summary {
+    -fx-font-size: 14px;
+    -fx-text-fill: #263238;
+}
+
+/* Plan screen: one card per semester, one chip per course, on the window's own background */
+.plan-scroll,
+.plan-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.semester {
+    -fx-background-color: white;
+    -fx-background-radius: 8;
+    -fx-border-color: #DDE3E8;
+    -fx-border-radius: 8;
+    -fx-padding: 12;
+    -fx-spacing: 6;
+    -fx-min-width: 140;
+}
+
+.semester-title {
+    -fx-font-weight: bold;
+    -fx-text-fill: #263238;
+}
+
+.semester-credits {
+    -fx-text-fill: #546E7A;
+}
+
+.course-chip {
+    -fx-background-color: #546E7A;
+    -fx-background-radius: 12;
+    -fx-padding: 3 10 3 10;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+}
+
+.course-chip.critical {
+    -fx-background-color: #D7492A;
+}
+
+.legend-dot {
+    -fx-fill: #D7492A;
+}
+
+/* Analysis screen: critical courses (slack 0) */
+.table-row-cell.critical {
+    -fx-background-color: #FBE3DD;
+}
+
+.table-row-cell.critical:selected {
+    -fx-background-color: #D7492A;
+}

@@ -37,12 +37,17 @@ public final class TestDatabase {
     /** The test database, migrated to the latest schema. */
     public static synchronized DataSource dataSource() {
         if (dataSource == null) {
-            DatabaseConfig config = DatabaseConfig.load(SETTINGS);
-            requireTestDatabase(config.url());
-            dataSource = config.dataSource();
+            dataSource = config().dataSource();
             DatabaseMigrator.migrate(dataSource);
         }
         return dataSource;
+    }
+
+    /** The settings of the test database, after checking that its name ends with {@code _test}. */
+    public static DatabaseConfig config() {
+        DatabaseConfig config = DatabaseConfig.load(SETTINGS);
+        requireTestDatabase(config.url());
+        return config;
     }
 
     /** Empties both tables. Called before each test, so that no test depends on another. */
