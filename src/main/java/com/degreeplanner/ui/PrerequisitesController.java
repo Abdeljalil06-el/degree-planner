@@ -1,26 +1,31 @@
 package com.degreeplanner.ui;
 
+import com.degreeplanner.domain.Course;
 import com.degreeplanner.domain.PrerequisiteGraph;
 import com.degreeplanner.service.CycleDetectedException;
 import com.degreeplanner.service.PlannerService;
 
-import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
-import java.util.TreeSet;
+import java.util.Set;
 
 /**
  * Connects {@link PrerequisitesView} to {@link PlannerService}.
  *
- * <p>When the service refuses a link with a {@code CycleDetectedException}, the controller shows the cycle to the
- * user, for example "Cycle: ALGO -> PROG1 -> PROG2 -> ALGO", and nothing is saved. A self-loop or an unknown course
- * is refused by {@code PrerequisiteGraph} with an {@code IllegalArgumentException}, shown the same way. Service
- * calls run through {@link TaskRunner}. Step 10 of the build order.
+ * <p>When the service refuses a requirement with a {@code CycleDetectedException}, the controller shows the cycle,
+ * for example "Cycle: ALGO -> PROG1 -> PROG2 -> ALGO", and nothing is saved. Service calls run through
+ * {@link TaskRunner}; switching between courses only reads the graph already loaded.
  */
 public class PrerequisitesController {
+
+    /** What the screen shows, read together on the background thread. */
+    private record Snapshot(List<Course> courses, PrerequisiteGraph graph) {
+    }
 
     private final PrerequisitesView view;
     private final PlannerService service;
     private final TaskRunner tasks;
+    private Snapshot shown = new Snapshot(List.of(), new PrerequisiteGraph());
 
     public PrerequisitesController(PrerequisitesView view, PlannerService service, TaskRunner tasks) {
         this.view = view;
@@ -28,54 +33,61 @@ public class PrerequisitesController {
         this.tasks = tasks;
     }
 
-    /** Connects the buttons to the methods below and loads the courses and links once. */
+    /** Connects the controls to the methods below and loads the courses once. */
     public void initialize() {
-        view.setOnAdd(this::addPrerequisite);
-        view.setOnRemove(this::removePrerequisite);
+        view.setOnCourseSelected(this::showSelected);
+        view.setOnAdd(this::addRequirement);
+        view.setOnRemove(this::removeRequirement);
         refresh();
     }
 
-    /** Reloads the course codes and the links from the service. */
+    /** Reloads the courses and their requirements. */
     public void refresh() {
-        tasks.run(service::loadGraph, this::show, error -> showError("Prerequisites not loaded", error));
+        tasks.run(this::load, this::show, error -> showError("Prerequisites not loaded", error));
     }
 
-    /** Adds the link chosen in the combo boxes; shows the cycle if the service refuses it. */
-    public void addPrerequisite() {
+    /** Adds a requirement made of the ticked courses: one course is a plain prerequisite, several are "one of". */
+    public void addRequirement() {
         Optional<String> course = view.selectedCourse();
-        Optional<String> prerequisite = view.selectedPrerequisite();
-        if (course.isEmpty() || prerequisite.isEmpty()) {
-            Dialogs.showError("Link not added", "Choose a course and its prerequisite first.");
+        Set<String> alternatives = view.tickedAlternatives();
+        if (course.isEmpty() || alternatives.isEmpty()) {
+            Dialogs.showError("Requirement not added", "Tick at least one course in the list first.");
             return;
         }
         tasks.run(() -> {
-            service.addPrerequisite(course.get(), prerequisite.get());
-            return service.loadGraph();
+            service.addRequirement(course.get(), alternatives);
+            return load();
         }, this::show, error -> showError(
-                error instanceof CycleDetectedException ? "Cycle refused" : "Link not added", error));
+                error instanceof CycleDetectedException ? "Cycle refused" : "Requirement not added", error));
     }
 
-    /** Removes the link chosen in the combo boxes; says so if there is no such link. */
-    public void removePrerequisite() {
-        Optional<String> course = view.selectedCourse();
-        Optional<String> prerequisite = view.selectedPrerequisite();
-        if (course.isEmpty() || prerequisite.isEmpty()) {
-            Dialogs.showError("Link not removed", "Choose the link to remove: click it in the list.");
+    /** Removes the requirement line of the selected course with exactly these alternatives. */
+    public void removeRequirement(Set<String> alternatives) {
+        view.selectedCourse().ifPresent(course -> tasks.run(() -> {
+            service.removeRequirement(course, alternatives);
+            return load();
+        }, this::show, error -> showError("Requirement not removed", error)));
+    }
+
+    private Snapshot load() {
+        return new Snapshot(service.findAllCourses(), service.loadGraph());
+    }
+
+    private void show(Snapshot snapshot) {
+        shown = snapshot;
+        view.showCourses(snapshot.courses());
+        showSelected();
+    }
+
+    private void showSelected() {
+        Optional<String> course = view.selectedCourse().filter(shown.graph().getCourses()::contains);
+        if (course.isEmpty()) {
+            view.clearRequirements();
             return;
         }
-        tasks.run(() -> {
-            if (!service.loadGraph().getPrerequisites(course.get()).contains(prerequisite.get())) {
-                throw new IllegalArgumentException(
-                        course.get() + " does not require " + prerequisite.get() + ": there is no link to remove");
-            }
-            service.removePrerequisite(course.get(), prerequisite.get());
-            return service.loadGraph();
-        }, this::show, error -> showError("Link not removed", error));
-    }
-
-    private void show(PrerequisiteGraph graph) {
-        view.showCourseCodes(new ArrayList<>(new TreeSet<>(graph.getCourses())));
-        view.showLinks(graph);
+        List<String> others = shown.courses().stream().map(Course::getCode)
+                .filter(code -> !code.equals(course.get())).toList();
+        view.showRequirements(course.get(), shown.graph().getRequirementGroups(course.get()), others);
     }
 
     private static void showError(String title, Throwable error) {

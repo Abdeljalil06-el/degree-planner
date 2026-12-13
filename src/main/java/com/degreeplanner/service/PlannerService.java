@@ -108,6 +108,30 @@ public class PlannerService {
         prerequisiteDao.remove(course, prerequisite);
     }
 
+    /**
+     * Records "course requires one of these alternatives", provided the curriculum stays free of cycles. One
+     * alternative is a plain prerequisite. Same checks as {@link #addPrerequisite}: every alternative counts as an
+     * arrow, so a cycle through any of them is refused.
+     *
+     * @throws IllegalArgumentException if a course is unknown, if there is no alternative, or if the course would
+     *                                  require itself
+     * @throws CycleDetectedException   if the requirement would close a cycle; nothing is saved
+     */
+    public void addRequirement(String course, Set<String> alternatives) {
+        PrerequisiteGraph graph = loadGraph();
+        graph.addOneOf(course, alternatives);
+        Optional<List<String>> cycle = CycleDetector.findCycle(graph);
+        if (cycle.isPresent()) {
+            throw new CycleDetectedException(cycle.get());
+        }
+        prerequisiteDao.addGroup(course, alternatives);
+    }
+
+    /** Removes the requirement of the course with exactly these alternatives. It can never create a cycle. */
+    public void removeRequirement(String course, Set<String> alternatives) {
+        prerequisiteDao.removeGroup(course, alternatives);
+    }
+
     // ------------------------------------------------------------------ analysis (FR4, FR5, FR6)
 
     /** An order in which all the courses can be taken ({@code TopologicalSorter}). */

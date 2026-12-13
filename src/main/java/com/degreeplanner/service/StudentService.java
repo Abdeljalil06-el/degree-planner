@@ -105,6 +105,29 @@ public class StudentService {
                 plan.maxCreditsPerSemester(), done, plan.firstTerm(), plan.semesters());
     }
 
+    /** Every student, ordered by number. */
+    public List<Student> findAllStudents() {
+        return studentDao.findAll();
+    }
+
+    /** Saves a new student, or updates one with the same number. The database refuses an unknown programme. */
+    public void saveStudent(Student student) {
+        studentDao.save(student);
+    }
+
+    /** Every attempt of the student, in chronological order. */
+    public List<Enrolment> enrolmentsOf(String studentNumber) {
+        return enrolmentDao.findByStudent(studentNumber);
+    }
+
+    /**
+     * Records a result: a new attempt, or the new status of the same attempt (same course, year and term). The
+     * database refuses a course passed a second time.
+     */
+    public void recordEnrolment(Enrolment enrolment) {
+        enrolmentDao.save(enrolment);
+    }
+
     /** What is stored about one student. */
     private record StudentRecord(Student student, Programme programme, List<Enrolment> attempts) {
 

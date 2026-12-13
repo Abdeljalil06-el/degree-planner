@@ -2,6 +2,8 @@ package com.degreeplanner;
 
 import com.degreeplanner.persistence.DatabaseConfig;
 import com.degreeplanner.service.PlannerService;
+import com.degreeplanner.service.ProgrammeService;
+import com.degreeplanner.service.StudentService;
 import com.degreeplanner.ui.AnalysisController;
 import com.degreeplanner.ui.AnalysisView;
 import com.degreeplanner.ui.CoursesController;
@@ -13,6 +15,8 @@ import com.degreeplanner.ui.PlanController;
 import com.degreeplanner.ui.PlanView;
 import com.degreeplanner.ui.PrerequisitesController;
 import com.degreeplanner.ui.PrerequisitesView;
+import com.degreeplanner.ui.ProgrammesController;
+import com.degreeplanner.ui.ProgrammesView;
 import com.degreeplanner.ui.TaskRunner;
 
 import java.nio.file.Path;
@@ -26,9 +30,9 @@ import javafx.stage.Stage;
  * The JavaFX entry point.
  *
  * <p>{@link #start} reads {@code config/database.properties}, builds the objects with {@link AppContext#create}
- * (which also brings the database schema up to date), then shows the four screens. If the settings are missing or
+ * (which also brings the database schema up to date), then shows the screens. If the settings are missing or
  * the database cannot be reached, it explains the problem in a dialog and closes, instead of crashing (FR8).
- * Run it with {@code mvn javafx:run}. Step 10 of the build order.
+ * Run it with {@code mvn javafx:run}.
  */
 public class App extends Application {
 
@@ -39,9 +43,9 @@ public class App extends Application {
 
     @Override
     public void start(Stage stage) {
-        PlannerService service;
+        AppContext context;
         try {
-            service = AppContext.create(DatabaseConfig.load(SETTINGS)).plannerService();
+            context = AppContext.create(DatabaseConfig.load(SETTINGS));
         } catch (RuntimeException e) { // settings file missing or wrong, database stopped, migration failed
             Dialogs.showError("Degree Planner cannot start", ErrorMessages.of(e));
             Platform.exit();
@@ -49,37 +53,48 @@ public class App extends Application {
         }
         tasks = new TaskRunner();
 
+        MainView main = buildScreens(context.plannerService(), context.programmeService(), context.studentService(),
+                tasks);
         stage.setTitle("Degree Planner");
-        stage.setScene(new Scene(buildScreens(service, tasks).getRoot(), 1100, 680));
-        stage.setMinWidth(800);
-        stage.setMinHeight(500);
+        stage.setScene(new Scene(main.getRoot(), 1180, 720));
+        stage.setMinWidth(900);
+        stage.setMinHeight(560);
         stage.show();
     }
 
     /**
-     * Creates the four screens and their controllers, and reloads each screen when its tab is opened. Separate from
-     * {@link #start} so the screens can also be built around a service that uses fake DAOs.
+     * Creates the screens and their controllers, and reloads each screen when its tab is opened. Separate from
+     * {@link #start} so the screens can also be built around services that use fake DAOs.
      */
-    static MainView buildScreens(PlannerService service, TaskRunner tasks) {
+    static MainView buildScreens(PlannerService planner, ProgrammeService programmes, StudentService students,
+                                 TaskRunner tasks) {
+        MainView main = new MainView();
+
         CoursesView coursesView = new CoursesView();
-        PrerequisitesView prerequisitesView = new PrerequisitesView();
-        AnalysisView analysisView = new AnalysisView();
-        PlanView planView = new PlanView();
-
-        CoursesController courses = new CoursesController(coursesView, service, tasks);
-        PrerequisitesController prerequisites = new PrerequisitesController(prerequisitesView, service, tasks);
-        AnalysisController analysis = new AnalysisController(analysisView, service, tasks);
-        PlanController plan = new PlanController(planView, service, tasks);
+        CoursesController courses = new CoursesController(coursesView, planner, tasks);
         courses.initialize();
-        prerequisites.initialize();
-        analysis.initialize();
-        plan.initialize();
+        main.addScreen("Courses", coursesView.getRoot(), courses::refresh);
 
-        MainView main = new MainView(coursesView, prerequisitesView, analysisView, planView);
-        main.setOnCoursesShown(courses::refresh);
-        main.setOnPrerequisitesShown(prerequisites::refresh);
-        main.setOnAnalysisShown(analysis::refresh);
-        main.setOnPlanShown(plan::refresh);
+        PrerequisitesView prerequisitesView = new PrerequisitesView();
+        PrerequisitesController prerequisites = new PrerequisitesController(prerequisitesView, planner, tasks);
+        prerequisites.initialize();
+        main.addScreen("Prerequisites", prerequisitesView.getRoot(), prerequisites::refresh);
+
+        ProgrammesView programmesView = new ProgrammesView();
+        ProgrammesController programmeEditor = new ProgrammesController(programmesView, programmes, planner, tasks);
+        programmeEditor.initialize();
+        main.addScreen("Programmes", programmesView.getRoot(), programmeEditor::refresh);
+
+        AnalysisView analysisView = new AnalysisView();
+        AnalysisController analysis = new AnalysisController(analysisView, planner, tasks);
+        analysis.initialize();
+        main.addScreen("Analysis", analysisView.getRoot(), analysis::refresh);
+
+        PlanView planView = new PlanView();
+        PlanController plan = new PlanController(planView, planner, tasks);
+        plan.initialize();
+        main.addScreen("Plan", planView.getRoot(), plan::refresh);
+
         return main;
     }
 

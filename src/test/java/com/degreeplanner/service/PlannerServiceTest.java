@@ -5,6 +5,7 @@ import static com.degreeplanner.domain.Term.SPRING;
 import static com.degreeplanner.testsupport.TestGraphs.guideCourses;
 import static com.degreeplanner.testsupport.TestGraphs.guideExample;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -172,6 +173,35 @@ class PlannerServiceTest {
 
         // Loaded as two plain prerequisites, MATH1 and MATH2 would both be required: the group must stay a group.
         assertEquals(List.of(Set.of("MATH1", "MATH2"), Set.of("PROG2")), graph.getRequirementGroups("ALGO"));
+    }
+
+    @Test
+    void requirementWithAlternativesIsSavedAsOneGroup() {
+        saveGuideExample();
+
+        service.addRequirement("PROJ", Set.of("ENG", "MATH2"));
+
+        assertTrue(service.loadGraph().getRequirementGroups("PROJ").contains(Set.of("ENG", "MATH2")));
+    }
+
+    @Test
+    void requirementClosingACycleThroughAnAlternativeIsRefusedAndNothingIsSaved() {
+        saveGuideExample();
+
+        // PROG1 requires ALGO or ENG: through ALGO, PROG1 would have to come after itself.
+        assertThrows(CycleDetectedException.class, () -> service.addRequirement("PROG1", Set.of("ALGO", "ENG")));
+
+        assertEquals(List.of(), service.loadGraph().getRequirementGroups("PROG1"));
+    }
+
+    @Test
+    void removedRequirementIsNoLongerInTheGraph() {
+        saveGuideExample();
+        service.addRequirement("PROJ", Set.of("ENG", "MATH2"));
+
+        service.removeRequirement("PROJ", Set.of("ENG", "MATH2"));
+
+        assertFalse(service.loadGraph().getRequirementGroups("PROJ").contains(Set.of("ENG", "MATH2")));
     }
 
     // ------------------------------------------------------------------ analysis

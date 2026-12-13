@@ -230,4 +230,23 @@ class StudentServiceTest {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> service.audit("S9"));
         assertTrue(e.getMessage().contains("S9"));
     }
+
+    // ------------------------------------------------------------------ students and their results
+
+    @Test
+    void studentsAreListedByNumber() {
+        service.saveStudent(new Student("S0", "Adam Berrada", "BSC-GUIDE", 2027, SPRING));
+
+        assertEquals(List.of("S0", "S1"), service.findAllStudents().stream().map(Student::number).toList());
+    }
+
+    @Test
+    void recordedResultIsListedAndCountsInTheAudit() {
+        Enrolment passed = new Enrolment("S1", "PROG1", 2026, AUTUMN, PASSED);
+
+        service.recordEnrolment(passed);
+
+        assertEquals(List.of(passed), service.enrolmentsOf("S1"));
+        assertEquals(List.of("PROG1"), service.audit("S1").completed());
+    }
 }
