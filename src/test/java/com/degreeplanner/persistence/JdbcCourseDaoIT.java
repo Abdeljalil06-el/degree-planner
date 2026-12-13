@@ -5,10 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import static com.degreeplanner.domain.Term.AUTUMN;
+import static com.degreeplanner.domain.Term.SPRING;
+
 import com.degreeplanner.domain.Course;
 import com.degreeplanner.testsupport.TestDatabase;
 
 import java.sql.SQLException;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -112,6 +116,64 @@ class JdbcCourseDaoIT {
         // last guard, the CHECK constraint of V1.
         SQLException e = assertThrows(SQLException.class,
                 () -> TestDatabase.execute("INSERT INTO course (code, name, credits) VALUES ('X', 'Course X', 0)"));
+
+        assertEquals("23514", e.getSQLState(), "23514 = check_violation");
+    }
+
+    // ------------------------------------------------------------------ offering terms
+
+    @Test
+    void courseGivenInOneTermKeepsThatTerm() {
+        courses.save(new Course("MATH2", "Discrete Mathematics", 6, EnumSet.of(SPRING)));
+
+        assertEquals(Set.of(SPRING), courses.findByCode("MATH2").orElseThrow().getOfferedIn());
+    }
+
+    @Test
+    void courseCreatedWithoutTermsIsGivenInBoth() {
+        courses.save(new Course("ENG", "English", 3));
+
+        assertEquals(Set.of(AUTUMN, SPRING), courses.findByCode("ENG").orElseThrow().getOfferedIn());
+    }
+
+    @Test
+    void savingAgainReplacesTheTerms() {
+        courses.save(new Course("DB", "Databases", 6));
+
+        courses.save(new Course("DB", "Databases", 6, EnumSet.of(AUTUMN)));
+
+        List<Course> all = courses.findAll();
+        assertEquals(1, all.size(), "one course, not one row per term");
+        assertEquals(Set.of(AUTUMN), all.get(0).getOfferedIn());
+    }
+
+    @Test
+    void findAllGivesEachCourseOnceWithAllItsTerms() {
+        courses.save(new Course("A", "Course A", 3));
+        courses.save(new Course("B", "Course B", 3, EnumSet.of(SPRING)));
+
+        List<Course> all = courses.findAll();
+
+        assertEquals(List.of("A", "B"), codes(all));
+        assertEquals(Set.of(AUTUMN, SPRING), all.get(0).getOfferedIn());
+        assertEquals(Set.of(SPRING), all.get(1).getOfferedIn());
+    }
+
+    @Test
+    void deletingACourseDeletesItsTerms() throws SQLException {
+        courses.save(new Course("A", "Course A", 3));
+
+        courses.delete("A");
+
+        assertEquals(List.of("0"), TestDatabase.firstColumn("SELECT count(*) FROM course_offering"));
+    }
+
+    @Test
+    void databaseRejectsAnUnknownTerm() throws SQLException {
+        courses.save(new Course("A", "Course A", 3, EnumSet.of(AUTUMN)));
+
+        SQLException e = assertThrows(SQLException.class,
+                () -> TestDatabase.execute("INSERT INTO course_offering (course_code, term) VALUES ('A', 'SUMMER')"));
 
         assertEquals("23514", e.getSQLState(), "23514 = check_violation");
     }

@@ -159,6 +159,20 @@ class PlannerServiceTest {
         assertTrue(graph.getCourses().contains("DB"), "only the link is removed, not the course");
     }
 
+    @Test
+    void storedOneOfGroupIsLoadedAsOneOf() {
+        for (String code : List.of("ALGO", "MATH1", "MATH2", "PROG2")) {
+            service.saveCourse(new Course(code, "Course " + code, 6));
+        }
+        prerequisiteDao.addGroup("ALGO", Set.of("PROG2"));
+        prerequisiteDao.addGroup("ALGO", Set.of("MATH1", "MATH2"));
+
+        PrerequisiteGraph graph = service.loadGraph();
+
+        // Loaded as two plain prerequisites, MATH1 and MATH2 would both be required: the group must stay a group.
+        assertEquals(List.of(Set.of("MATH1", "MATH2"), Set.of("PROG2")), graph.getRequirementGroups("ALGO"));
+    }
+
     // ------------------------------------------------------------------ analysis
 
     @Test

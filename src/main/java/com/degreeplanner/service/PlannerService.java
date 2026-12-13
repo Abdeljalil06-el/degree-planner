@@ -61,15 +61,18 @@ public class PlannerService {
 
     // ------------------------------------------------------------------ prerequisites (FR2, FR3)
 
-    /** The current curriculum as a graph, built from what the DAOs return. */
+    /**
+     * The current curriculum as a graph, built from what the DAOs return. Every stored requirement group becomes a
+     * "one of" group of the graph; a group of one course is a plain prerequisite.
+     */
     public PrerequisiteGraph loadGraph() {
         PrerequisiteGraph graph = new PrerequisiteGraph();
         for (Course course : courseDao.findAll()) {
             graph.addCourse(course.getCode());
         }
-        for (Map.Entry<String, Set<String>> entry : prerequisiteDao.findAll().entrySet()) {
-            for (String prerequisite : entry.getValue()) {
-                graph.addPrerequisite(entry.getKey(), prerequisite);
+        for (Map.Entry<String, Set<Set<String>>> entry : prerequisiteDao.findAllGroups().entrySet()) {
+            for (Set<String> group : entry.getValue()) {
+                graph.addOneOf(entry.getKey(), group);
             }
         }
         return graph;

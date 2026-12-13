@@ -78,7 +78,8 @@ public final class TestDatabase {
 
     /** Empties both tables. Called before each test, so that no test depends on another. */
     public static void deleteAllRows() throws SQLException {
-        execute("TRUNCATE prerequisite, course");
+        execute("TRUNCATE plan_course, plan, enrolment, student, programme_course, programme,"
+                + " prerequisite_option, prerequisite_group, course_offering, course");
     }
 
     /**
