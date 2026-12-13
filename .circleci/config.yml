@@ -1,0 +1,70 @@
+# CircleCI pipeline of Degree Planner (step 13).
+#
+# It runs on every push, on every branch, and GitHub shows its result (a green check or a red cross) next to the
+# commit and in the pull request. One job, in two containers:
+#   - cimg/openjdk:17.0  : Java 17 and Maven; the build runs here;
+#   - cimg/postgres:18.7 : a PostgreSQL service for the integration tests, reachable at localhost:5432. It exists
+#                          only while the job runs, so its password below is not a secret.
+# `mvn verify` does everything, in this order: compile, unit tests (Surefire), the integration tests (Failsafe) on
+# that PostgreSQL (TestDatabase first runs the Flyway migrations on the empty database), then the quality check
+# (JaCoCo code coverage). The first failing step stops the job and marks the push red.
+
+version: 2.1
+
+jobs:
+  build-and-test:
+    docker:
+      - image: cimg/openjdk:17.0
+        environment:
+          # testsupport/TestDatabase uses this database instead of starting its own with Testcontainers
+          TEST_DB_URL: jdbc:postgresql://localhost:5432/degree_planner_test
+          TEST_DB_USER: degree_planner
+          TEST_DB_PASSWORD: ci-only-password
+          MAVEN_OPTS: -Xmx1g
+      - image: cimg/postgres:18.7
+        environment:
+          POSTGRES_USER: degree_planner
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: degree_planner_test
+    steps:
+      - checkout
+
+      # Dependency caching: reuse the libraries downloaded by the previous runs, as long as pom.xml is unchanged.
+      - restore_cache:
+          keys:
+            - maven-v1-{{ checksum "pom.xml" }}
+            - maven-v1-
+
+      - run:
+          name: Wait for PostgreSQL
+          command: |
+            for attempt in $(seq 1 30); do
+              (echo > /dev/tcp/localhost/5432) 2>/dev/null && exit 0
+              sleep 1
+            done
+            echo "PostgreSQL did not start within 30 seconds"
+            exit 1
+
+      - run:
+          name: Build, unit tests, migrations, integration tests, coverage check
+          command: mvn -B verify
+
+      - save_cache:
+          key: maven-v1-{{ checksum "pom.xml" }}
+          paths:
+            - ~/.m2/repository
+
+      # Test results and the coverage report. CircleCI runs these steps even when the build failed, so the failing
+      # test can be read in the "Tests" tab and the report downloaded from the "Artifacts" tab.
+      - store_test_results:
+          path: target/surefire-reports
+      - store_test_results:
+          path: target/failsafe-reports
+      - store_artifacts:
+          path: target/site/jacoco
+          destination: coverage-report
+
+workflows:
+  build-and-test:
+    jobs:
+      - build-and-test
