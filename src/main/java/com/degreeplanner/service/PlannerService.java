@@ -2,6 +2,8 @@ package com.degreeplanner.service;
 
 import com.degreeplanner.algorithm.CriticalPathCalculator;
 import com.degreeplanner.algorithm.CycleDetector;
+import com.degreeplanner.algorithm.PlanValidator;
+import com.degreeplanner.algorithm.PlanViolation;
 import com.degreeplanner.algorithm.Semester;
 import com.degreeplanner.algorithm.SemesterScheduler;
 import com.degreeplanner.algorithm.TopologicalSorter;
@@ -145,14 +147,35 @@ public class PlannerService {
     public DegreePlan planDegree(int maxCreditsPerSemester, Set<String> passed, Term first) {
         // One graph for all three results, so the plan, the path and the bound describe the same curriculum.
         PrerequisiteGraph graph = loadGraph();
-        Map<String, Course> courses = new HashMap<>();
-        for (Course course : courseDao.findAll()) {
-            courses.put(course.getCode(), course);
-        }
+        Map<String, Course> courses = coursesByCode();
 
         List<Semester> semesters = SemesterScheduler.schedule(graph, courses, maxCreditsPerSemester, passed, first);
         List<String> criticalPath = CriticalPathCalculator.criticalPath(graph);
         int lowerBound = SemesterScheduler.lowerBound(graph, courses, maxCreditsPerSemester, passed, first);
         return new DegreePlan(semesters, criticalPath, lowerBound);
+    }
+
+    /**
+     * Every problem of a plan of the whole curriculum, for example one the user changed by dragging courses
+     * (step 19). Nothing is saved.
+     *
+     * @param maxCreditsPerSemester the credit limit of one semester
+     * @param passed                the codes of the courses already passed
+     * @param first                 the term of semester 1
+     * @param semesters             the course codes of each semester, in order
+     * @return the problems in reading order; empty if the plan is valid
+     * @throws IllegalArgumentException if the limit is not positive
+     */
+    public List<PlanViolation> validatePlan(int maxCreditsPerSemester, Set<String> passed, Term first,
+                                            List<List<String>> semesters) {
+        return PlanValidator.validate(loadGraph(), coursesByCode(), maxCreditsPerSemester, passed, first, semesters);
+    }
+
+    private Map<String, Course> coursesByCode() {
+        Map<String, Course> courses = new HashMap<>();
+        for (Course course : courseDao.findAll()) {
+            courses.put(course.getCode(), course);
+        }
+        return courses;
     }
 }
