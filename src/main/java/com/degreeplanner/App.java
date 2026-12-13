@@ -11,6 +11,8 @@ import com.degreeplanner.ui.CoursesView;
 import com.degreeplanner.ui.Dialogs;
 import com.degreeplanner.ui.ErrorMessages;
 import com.degreeplanner.ui.MainView;
+import com.degreeplanner.ui.MapController;
+import com.degreeplanner.ui.MapView;
 import com.degreeplanner.ui.PlanController;
 import com.degreeplanner.ui.PlanView;
 import com.degreeplanner.ui.PrerequisitesController;
@@ -84,6 +86,11 @@ public class App extends Application {
         ProgrammesController programmeEditor = new ProgrammesController(programmesView, programmes, planner, tasks);
         programmeEditor.initialize();
         main.addScreen("Programmes", programmesView.getRoot(), programmeEditor::refresh);
+
+        MapView mapView = new MapView();
+        MapController map = new MapController(mapView, planner, tasks);
+        map.initialize();
+        main.addScreen("Map", mapView.getRoot(), map::refresh);
 
         AnalysisView analysisView = new AnalysisView();
         AnalysisController analysis = new AnalysisController(analysisView, planner, tasks);

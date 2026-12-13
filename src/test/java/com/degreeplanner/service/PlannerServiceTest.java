@@ -207,6 +207,18 @@ class PlannerServiceTest {
     // ------------------------------------------------------------------ analysis
 
     @Test
+    void earliestSemestersComeFromTheSavedCurriculum() {
+        saveGuideExample();
+
+        Map<String, Integer> earliest = service.earliestSemesters();
+
+        assertEquals(1, earliest.get("PROG1"));
+        assertEquals(2, earliest.get("PROG2"));
+        assertEquals(3, earliest.get("ALGO"));
+        assertEquals(4, earliest.get("PROJ"));
+    }
+
+    @Test
     void courseOrderCriticalPathAndSlackComeFromTheSavedCurriculum() {
         saveGuideExample();
 

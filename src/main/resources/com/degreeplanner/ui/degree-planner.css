@@ -209,6 +209,11 @@
     -fx-stroke-width: 2.6;
 }
 
+.map-edge.critical.highlighted {
+    -fx-stroke: #D7492A;
+    -fx-stroke-width: 5;
+}
+
 .map-arrow {
     -fx-fill: #90A4AE;
 }
@@ -219,6 +224,10 @@
 
 .map-arrow.highlighted {
     -fx-fill: #263238;
+}
+
+.map-arrow.critical.highlighted {
+    -fx-fill: #D7492A;
 }
 
 .dimmed {

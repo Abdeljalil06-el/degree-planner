@@ -139,6 +139,14 @@ public class PlannerService {
         return TopologicalSorter.sort(loadGraph());
     }
 
+    /**
+     * Course code -> the earliest semester it can be taken in, without a credit limit (from 1). The Map screen draws
+     * one column per semester.
+     */
+    public Map<String, Integer> earliestSemesters() {
+        return CriticalPathCalculator.earliestSemesters(loadGraph());
+    }
+
     /** The critical path of the curriculum; its length is the minimum number of semesters. */
     public List<String> criticalPath() {
         return CriticalPathCalculator.criticalPath(loadGraph());
