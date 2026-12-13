@@ -13,14 +13,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.degreeplanner.algorithm.DegreeAudit;
 import com.degreeplanner.algorithm.Forecast;
+import com.degreeplanner.algorithm.PlanViolation;
 import com.degreeplanner.algorithm.Semester;
 import com.degreeplanner.algorithm.WhatIfResult;
 import com.degreeplanner.algorithm.WhatIfScenario;
 import com.degreeplanner.domain.CalendarTerm;
+import com.degreeplanner.domain.Course;
 import com.degreeplanner.domain.Enrolment;
 import com.degreeplanner.domain.PrerequisiteGraph;
 import com.degreeplanner.domain.Programme;
 import com.degreeplanner.domain.Student;
+import com.degreeplanner.domain.StudentPlan;
 import com.degreeplanner.testsupport.InMemoryCourseDao;
 import com.degreeplanner.testsupport.InMemoryEnrolmentDao;
 import com.degreeplanner.testsupport.InMemoryPrerequisiteDao;
@@ -34,19 +37,20 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Specification of {@link StudentService}, written test-first in steps 17 and 18. It runs on in-memory fakes of the
+ * Specification of {@link StudentService}, written test-first in steps 17 to 19. It runs on in-memory fakes of the
  * DAOs, so it needs no database. Every test starts with the guide programme (8 courses, with the prerequisites of
  * the guide example) and one student, S1, who started in autumn 2026.
  */
 class StudentServiceTest {
 
+    private InMemoryCourseDao courseDao;
     private InMemoryEnrolmentDao enrolmentDao;
     private InMemoryStudentDao studentDao;
     private StudentService service;
 
     @BeforeEach
     void startWithTheGuideProgrammeAndOneStudent() {
-        InMemoryCourseDao courseDao = new InMemoryCourseDao();
+        courseDao = new InMemoryCourseDao();
         InMemoryPrerequisiteDao prerequisiteDao = new InMemoryPrerequisiteDao(courseDao);
         InMemoryProgrammeDao programmeDao = new InMemoryProgrammeDao(courseDao);
         studentDao = new InMemoryStudentDao(programmeDao);
@@ -116,6 +120,51 @@ class StudentServiceTest {
     @Test
     void forecastOfAnUnknownStudentIsRefused() {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> service.forecast("S9", 18));
+        assertTrue(e.getMessage().contains("S9"));
+    }
+
+    // ------------------------------------------------------------------ plan validation (step 19)
+
+    @Test
+    void savedPlanCountsPassedAndInProgressCoursesAsDone() {
+        recordTheExampleAttempts();
+        StudentPlan plan = new StudentPlan("S1", 18, 2027, AUTUMN, List.of(
+                List.of("ALGO", "DB", "MATH2"),
+                List.of("PROJ")));
+
+        assertEquals(List.of(), service.validatePlan(plan));
+    }
+
+    @Test
+    void savedPlanGetsEveryProblemAtOnce() {
+        recordTheExampleAttempts();
+        StudentPlan plan = new StudentPlan("S1", 18, 2027, AUTUMN, List.of(
+                List.of("PROG2", "ALGO", "MATH2"),   // PROG2 is in progress, so already done
+                List.of("PROJ")));                   // DB is missing, and PROJ needs it
+
+        assertEquals(List.of("ALREADY_DONE 1 PROG2", "PREREQUISITE 2 PROJ", "NOT_PLANNED 0 DB"),
+                service.validatePlan(plan).stream().map(p -> p.rule() + " " + p.semester() + " " + p.course())
+                        .toList());
+    }
+
+    @Test
+    void courseOutsideTheProgrammeIsUnknownInASavedPlan() {
+        courseDao.save(new Course("PHYS", "Physics", 6));   // a course of the curriculum, not of the programme
+        StudentPlan plan = new StudentPlan("S1", 18, 2026, AUTUMN, List.of(
+                List.of("PROG1", "MATH1", "ENG", "PHYS"),
+                List.of("PROG2", "DB", "MATH2"),
+                List.of("ALGO"),
+                List.of("PROJ")));
+
+        assertEquals(List.of(PlanViolation.Rule.UNKNOWN_COURSE),
+                service.validatePlan(plan).stream().map(PlanViolation::rule).toList());
+    }
+
+    @Test
+    void savedPlanOfAnUnknownStudentIsRefused() {
+        StudentPlan plan = new StudentPlan("S9", 18, 2026, AUTUMN, List.of());
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> service.validatePlan(plan));
         assertTrue(e.getMessage().contains("S9"));
     }
 

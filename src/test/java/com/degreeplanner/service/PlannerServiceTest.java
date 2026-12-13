@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.degreeplanner.algorithm.PlanViolation;
 import com.degreeplanner.algorithm.Semester;
 import com.degreeplanner.domain.Course;
 import com.degreeplanner.domain.PrerequisiteGraph;
@@ -228,6 +229,29 @@ class PlannerServiceTest {
                 new Semester(3, SPRING, List.of("ALGO", "MATH2"), 12),
                 new Semester(4, AUTUMN, List.of("PROJ"), 12)), plan.semesters());
         assertEquals(4, plan.lowerBound());
+    }
+
+    // ------------------------------------------------------------------ plan validation (step 19)
+
+    @Test
+    void validatePlanChecksTheStoredCurriculum() {
+        saveGuideExample();
+        List<List<String>> valid = List.of(
+                List.of("PROG1", "MATH1", "ENG"), List.of("PROG2", "DB", "MATH2"), List.of("ALGO"), List.of("PROJ"));
+        List<List<String>> algoDragged = List.of(
+                List.of("PROG1", "MATH1", "ENG"), List.of("PROG2", "DB", "MATH2", "ALGO"), List.of(), List.of("PROJ"));
+
+        assertEquals(List.of(), service.validatePlan(18, Set.of(), AUTUMN, valid));
+        assertEquals(List.of(PlanViolation.Rule.PREREQUISITE, PlanViolation.Rule.CREDIT_LIMIT),
+                service.validatePlan(18, Set.of(), AUTUMN, algoDragged).stream().map(PlanViolation::rule).toList());
+    }
+
+    @Test
+    void validatePlanCountsPassedCourses() {
+        saveGuideExample();
+        List<List<String>> rest = List.of(List.of("PROG2", "DB", "MATH2"), List.of("ALGO"), List.of("PROJ"));
+
+        assertEquals(List.of(), service.validatePlan(18, Set.of("PROG1", "MATH1", "ENG"), AUTUMN, rest));
     }
 
     // ------------------------------------------------------------------ helpers

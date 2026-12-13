@@ -4,6 +4,8 @@ import com.degreeplanner.algorithm.DegreeAudit;
 import com.degreeplanner.algorithm.DegreeAuditor;
 import com.degreeplanner.algorithm.Forecast;
 import com.degreeplanner.algorithm.GraduationForecaster;
+import com.degreeplanner.algorithm.PlanValidator;
+import com.degreeplanner.algorithm.PlanViolation;
 import com.degreeplanner.algorithm.WhatIfResult;
 import com.degreeplanner.algorithm.WhatIfScenario;
 import com.degreeplanner.domain.CalendarTerm;
@@ -11,6 +13,7 @@ import com.degreeplanner.domain.Course;
 import com.degreeplanner.domain.Enrolment;
 import com.degreeplanner.domain.Programme;
 import com.degreeplanner.domain.Student;
+import com.degreeplanner.domain.StudentPlan;
 import com.degreeplanner.persistence.EnrolmentDao;
 import com.degreeplanner.persistence.ProgrammeDao;
 import com.degreeplanner.persistence.StudentDao;
@@ -18,10 +21,12 @@ import com.degreeplanner.persistence.StudentDao;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Everything about one student: the degree audit (step 17), the plan until graduation and the "what if" mode
- * (step 18), later plan validation (step 19).
+ * (step 18), and the validation of a saved plan (step 19).
  *
  * <p>Like {@link PlannerService}, it reads through objects passed to the constructor (dependency injection), so
  * the tests can use in-memory fakes instead of PostgreSQL. The courses and the prerequisite graph come from the
@@ -80,6 +85,24 @@ public class StudentService {
         StudentRecord record = load(studentNumber);
         return GraduationForecaster.whatIf(record.programme(), planner.loadGraph(), coursesByCode(),
                 record.attempts(), maxCreditsPerSemester, record.firstPlannedTerm(), scenario);
+    }
+
+    /**
+     * Every problem of a plan of a student, for example one changed by dragging courses. The courses to plan are
+     * those of the student's programme; passed courses and courses in progress count as done. Nothing is saved.
+     *
+     * @return the problems in reading order; empty if the plan is valid
+     * @throws IllegalArgumentException if no student has the plan's student number, or if a course of the programme
+     *                                  requires courses outside of it
+     */
+    public List<PlanViolation> validatePlan(StudentPlan plan) {
+        StudentRecord record = load(plan.studentNumber());
+        Map<String, Course> courses = coursesByCode();
+        DegreeAudit audit = DegreeAuditor.audit(record.programme(), courses, record.attempts());
+        Set<String> done = new TreeSet<>(audit.completed());
+        done.addAll(audit.inProgress());
+        return PlanValidator.validate(planner.loadGraph().restrictedTo(record.programme().courseCodes()), courses,
+                plan.maxCreditsPerSemester(), done, plan.firstTerm(), plan.semesters());
     }
 
     /** What is stored about one student. */
