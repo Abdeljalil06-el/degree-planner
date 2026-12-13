@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -91,5 +92,88 @@ class PrerequisiteGraphTest {
 
         assertThrows(IllegalArgumentException.class, () -> graph.getPrerequisites("PORG1"));
         assertThrows(IllegalArgumentException.class, () -> graph.getDependents("PORG1"));
+        assertThrows(IllegalArgumentException.class, () -> graph.getRequirementGroups("PORG1"));
+    }
+
+    // ------------------------------------------------------------------ "one of" groups (step 14)
+
+    @Test
+    void plainPrerequisiteIsAGroupOfOneCourse() {
+        PrerequisiteGraph graph = graphWith("PROG1", "PROG2");
+
+        graph.addPrerequisite("PROG2", "PROG1");
+
+        assertEquals(List.of(Set.of("PROG1")), graph.getRequirementGroups("PROG2"));
+        assertEquals(List.of(), graph.getRequirementGroups("PROG1"));
+    }
+
+    @Test
+    void oneOfGroupKeepsAllItsAlternatives() {
+        PrerequisiteGraph graph = graphWith("MATH1", "STAT1", "ALGO");
+
+        graph.addOneOf("ALGO", Set.of("MATH1", "STAT1"));   // ALGO requires MATH1 or STAT1
+
+        assertEquals(List.of(Set.of("MATH1", "STAT1")), graph.getRequirementGroups("ALGO"));
+        // Every alternative is an arrow of the graph: cycle detection and topological order see all of them.
+        assertEquals(Set.of("MATH1", "STAT1"), graph.getPrerequisites("ALGO"));
+        assertEquals(Set.of("ALGO"), graph.getDependents("MATH1"));
+        assertEquals(Set.of("ALGO"), graph.getDependents("STAT1"));
+    }
+
+    @Test
+    void courseCanNeedSeveralGroups() {
+        PrerequisiteGraph graph = graphWith("PROG2", "MATH1", "STAT1", "ALGO");
+
+        graph.addPrerequisite("ALGO", "PROG2");
+        graph.addOneOf("ALGO", Set.of("MATH1", "STAT1"));   // ALGO requires PROG2 and (MATH1 or STAT1)
+
+        assertEquals(List.of(Set.of("MATH1", "STAT1"), Set.of("PROG2")), graph.getRequirementGroups("ALGO"));
+        assertEquals(Set.of("PROG2", "MATH1", "STAT1"), graph.getPrerequisites("ALGO"));
+    }
+
+    @Test
+    void sameGroupAddedTwiceIsKeptOnce() {
+        PrerequisiteGraph graph = graphWith("MATH1", "STAT1", "ALGO");
+
+        graph.addOneOf("ALGO", Set.of("MATH1", "STAT1"));
+        graph.addOneOf("ALGO", Set.of("STAT1", "MATH1"));
+        graph.addPrerequisite("ALGO", "MATH1");
+        graph.addPrerequisite("ALGO", "MATH1");
+
+        assertEquals(List.of(Set.of("MATH1"), Set.of("MATH1", "STAT1")), graph.getRequirementGroups("ALGO"));
+    }
+
+    @Test
+    void oneOfGroupIsCheckedLikeAPlainLink() {
+        PrerequisiteGraph graph = graphWith("MATH1", "ALGO");
+
+        assertThrows(IllegalArgumentException.class,
+                () -> graph.addOneOf("ALGO", Set.of("MATH1", "STAT1")));   // STAT1 was never added
+        assertThrows(IllegalArgumentException.class,
+                () -> graph.addOneOf("PROJ", Set.of("MATH1")));            // PROJ was never added
+        assertThrows(IllegalArgumentException.class,
+                () -> graph.addOneOf("ALGO", Set.of("MATH1", "ALGO")));    // ALGO cannot require itself
+        assertThrows(IllegalArgumentException.class,
+                () -> graph.addOneOf("ALGO", Set.of()));                   // a group needs at least one course
+        assertEquals(List.of(), graph.getRequirementGroups("ALGO"));       // nothing was half-added
+        assertTrue(graph.getDependents("MATH1").isEmpty());
+    }
+
+    @Test
+    void groupsAreReadOnly() {
+        PrerequisiteGraph graph = graphWith("MATH1", "STAT1", "ALGO");
+        graph.addOneOf("ALGO", Set.of("MATH1", "STAT1"));
+
+        assertThrows(UnsupportedOperationException.class, () -> graph.getRequirementGroups("ALGO").clear());
+        assertThrows(UnsupportedOperationException.class,
+                () -> graph.getRequirementGroups("ALGO").get(0).add("ALGO"));
+    }
+
+    private static PrerequisiteGraph graphWith(String... codes) {
+        PrerequisiteGraph graph = new PrerequisiteGraph();
+        for (String code : codes) {
+            graph.addCourse(code);
+        }
+        return graph;
     }
 }

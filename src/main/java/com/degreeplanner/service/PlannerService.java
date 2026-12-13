@@ -7,6 +7,7 @@ import com.degreeplanner.algorithm.SemesterScheduler;
 import com.degreeplanner.algorithm.TopologicalSorter;
 import com.degreeplanner.domain.Course;
 import com.degreeplanner.domain.PrerequisiteGraph;
+import com.degreeplanner.domain.Term;
 import com.degreeplanner.persistence.CourseDao;
 import com.degreeplanner.persistence.PrerequisiteDao;
 
@@ -130,6 +131,15 @@ public class PlannerService {
      * @throws IllegalArgumentException if the limit is not positive, or if one course alone exceeds it
      */
     public DegreePlan planDegree(int maxCreditsPerSemester, Set<String> passed) {
+        return planDegree(maxCreditsPerSemester, passed, Term.AUTUMN);
+    }
+
+    /**
+     * Same as {@link #planDegree(int, Set)}, with the term of the first semester chosen by the student (step 14).
+     *
+     * @param first the term of semester 1; the plan then alternates between autumn and spring
+     */
+    public DegreePlan planDegree(int maxCreditsPerSemester, Set<String> passed, Term first) {
         // One graph for all three results, so the plan, the path and the bound describe the same curriculum.
         PrerequisiteGraph graph = loadGraph();
         Map<String, Course> courses = new HashMap<>();
@@ -137,9 +147,9 @@ public class PlannerService {
             courses.put(course.getCode(), course);
         }
 
-        List<Semester> semesters = SemesterScheduler.schedule(graph, courses, maxCreditsPerSemester, passed);
+        List<Semester> semesters = SemesterScheduler.schedule(graph, courses, maxCreditsPerSemester, passed, first);
         List<String> criticalPath = CriticalPathCalculator.criticalPath(graph);
-        int lowerBound = SemesterScheduler.lowerBound(graph, courses, maxCreditsPerSemester, passed);
+        int lowerBound = SemesterScheduler.lowerBound(graph, courses, maxCreditsPerSemester, passed, first);
         return new DegreePlan(semesters, criticalPath, lowerBound);
     }
 }
