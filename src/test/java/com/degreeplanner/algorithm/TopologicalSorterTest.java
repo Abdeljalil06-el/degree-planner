@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.degreeplanner.domain.PrerequisiteGraph;
 
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -101,5 +102,14 @@ class TopologicalSorterTest {
         graph.addPrerequisite("Y", "X");
 
         assertThrows(IllegalStateException.class, () -> TopologicalSorter.sort(graph));
+    }
+
+    @Test
+    void everyOneOfAlternativeComesBeforeTheCourse() {
+        // Step 14: the order respects every arrow, so it is valid whichever alternative the student takes.
+        PrerequisiteGraph graph = graphWith("A", "Y", "Z");
+        graph.addOneOf("A", Set.of("Y", "Z"));   // A requires Y or Z
+
+        assertEquals(List.of("Y", "Z", "A"), TopologicalSorter.sort(graph));
     }
 }

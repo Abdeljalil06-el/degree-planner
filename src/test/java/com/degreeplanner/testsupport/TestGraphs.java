@@ -2,9 +2,11 @@ package com.degreeplanner.testsupport;
 
 import com.degreeplanner.domain.Course;
 import com.degreeplanner.domain.PrerequisiteGraph;
+import com.degreeplanner.domain.Term;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Graphs and courses shared by the tests of steps 5 and later, so each test class does not copy them again.
@@ -43,6 +45,29 @@ public final class TestGraphs {
         PrerequisiteGraph graph = guideExample();
         graph.addPrerequisite("PROG1", "ALGO");
         return graph;
+    }
+
+    /**
+     * The guide example, except that PROJ requires one of ALGO or DB instead of both (step 14). PROJ then waits
+     * only for the faster one, DB, and can start in semester 3 instead of 4.
+     */
+    public static PrerequisiteGraph guideExampleWithOneOf() {
+        PrerequisiteGraph graph = graphWith("PROG1", "MATH1", "ENG", "PROG2", "MATH2", "DB", "ALGO", "PROJ");
+        graph.addPrerequisite("PROG2", "PROG1");
+        graph.addPrerequisite("MATH2", "MATH1");
+        graph.addPrerequisite("DB", "PROG1");
+        graph.addPrerequisite("ALGO", "PROG2");
+        graph.addPrerequisite("ALGO", "MATH1");
+        graph.addOneOf("PROJ", Set.of("ALGO", "DB"));
+        return graph;
+    }
+
+    /** The guide courses, except that the given course is offered in one term only (step 14). */
+    public static Map<String, Course> guideCoursesWithOnlyOneTerm(String code, Term term) {
+        Map<String, Course> courses = guideCourses();
+        Course course = courses.get(code);
+        courses.put(code, new Course(code, course.getName(), course.getCredits(), Set.of(term)));
+        return courses;
     }
 
     /** The eight Course objects of the guide example, by code (credits 6, except ENG 3 and PROJ 12). */

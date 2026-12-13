@@ -3,6 +3,7 @@ package com.degreeplanner.algorithm;
 import static com.degreeplanner.testsupport.TestGraphs.graphWith;
 import static com.degreeplanner.testsupport.TestGraphs.guideExample;
 import static com.degreeplanner.testsupport.TestGraphs.guideExampleWithCycle;
+import static com.degreeplanner.testsupport.TestGraphs.guideExampleWithOneOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -11,6 +12,7 @@ import com.degreeplanner.domain.PrerequisiteGraph;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -109,5 +111,56 @@ class CriticalPathCalculatorTest {
         assertThrows(IllegalStateException.class, () -> CriticalPathCalculator.earliestSemesters(graph));
         assertThrows(IllegalStateException.class, () -> CriticalPathCalculator.tails(graph));
         assertThrows(IllegalStateException.class, () -> CriticalPathCalculator.slack(graph));
+    }
+
+    // ------------------------------------------------------------------ "one of" groups (step 14)
+    // In guideExampleWithOneOf, PROJ requires one of ALGO or DB instead of both.
+
+    @Test
+    void oneOfGroupWaitsOnlyForItsFastestAlternative() {
+        // PROJ: 1 + min(ALGO 3, DB 2) = 3 instead of 4; the other courses do not change.
+        assertEquals(Map.of("ENG", 1, "MATH1", 1, "MATH2", 2, "PROG1", 1, "DB", 2, "PROG2", 2, "ALGO", 3,
+                "PROJ", 3), CriticalPathCalculator.earliestSemesters(guideExampleWithOneOf()));
+    }
+
+    @Test
+    void courseWaitsForTheSlowestOfItsGroups() {
+        // C requires A and (B or D): the plain group {A} decides, because B and D are faster than A.
+        PrerequisiteGraph graph = graphWith("A", "B", "C", "D", "S");
+        graph.addPrerequisite("A", "S");   // A: semester 2
+        graph.addPrerequisite("C", "A");
+        graph.addOneOf("C", Set.of("B", "D"));
+
+        assertEquals(3, CriticalPathCalculator.earliestSemesters(graph).get("C"));
+    }
+
+    @Test
+    void criticalPathFollowsTheAlternativeThatDecides() {
+        // Length 3 now: ALGO and PROJ both end in semester 3, ALGO first alphabetically.
+        assertEquals(List.of("PROG1", "PROG2", "ALGO"), CriticalPathCalculator.criticalPath(guideExampleWithOneOf()));
+
+        PrerequisiteGraph graph = guideExampleWithOneOf();
+        graph.addPrerequisite("PROJ", "MATH2");   // PROJ now waits for MATH2 (2) and for DB (2): 3, via DB
+        graph.addCourse("THESIS");
+        graph.addPrerequisite("THESIS", "PROJ");  // THESIS: 4, so the path ends with ... DB, PROJ, THESIS
+        assertEquals(List.of("PROG1", "DB", "PROJ", "THESIS"), CriticalPathCalculator.criticalPath(graph));
+    }
+
+    @Test
+    void slackFollowsOnlyTheAlternativesThatDecide() {
+        // PROJ waits for DB, not for ALGO, so ALGO ends a chain of its own and nothing is pushed beyond L = 3.
+        assertEquals(Map.of("PROG1", 0, "MATH1", 1, "ENG", 2, "PROG2", 0, "MATH2", 1, "DB", 0, "ALGO", 0,
+                "PROJ", 0), CriticalPathCalculator.slack(guideExampleWithOneOf()));
+    }
+
+    @Test
+    void slackIsNeverNegative() {
+        PrerequisiteGraph graph = guideExampleWithOneOf();
+        graph.addOneOf("MATH2", Set.of("ENG", "PROG2"));
+        graph.addOneOf("ALGO", Set.of("DB", "MATH2"));
+
+        for (Map.Entry<String, Integer> entry : CriticalPathCalculator.slack(graph).entrySet()) {
+            assertTrue(entry.getValue() >= 0, entry.getKey() + " has slack " + entry.getValue());
+        }
     }
 }

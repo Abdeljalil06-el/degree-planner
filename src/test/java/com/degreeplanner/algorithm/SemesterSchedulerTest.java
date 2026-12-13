@@ -1,16 +1,21 @@
 package com.degreeplanner.algorithm;
 
+import static com.degreeplanner.domain.Term.AUTUMN;
+import static com.degreeplanner.domain.Term.SPRING;
 import static com.degreeplanner.testsupport.TestGraphs.coursesWithCredits;
 import static com.degreeplanner.testsupport.TestGraphs.graphWith;
 import static com.degreeplanner.testsupport.TestGraphs.guideCourses;
+import static com.degreeplanner.testsupport.TestGraphs.guideCoursesWithOnlyOneTerm;
 import static com.degreeplanner.testsupport.TestGraphs.guideExample;
 import static com.degreeplanner.testsupport.TestGraphs.guideExampleWithCycle;
+import static com.degreeplanner.testsupport.TestGraphs.guideExampleWithOneOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.degreeplanner.domain.Course;
 import com.degreeplanner.domain.PrerequisiteGraph;
+import com.degreeplanner.domain.Term;
 
 import java.util.HashMap;
 import java.util.List;
@@ -35,10 +40,10 @@ class SemesterSchedulerTest {
         List<Semester> plan = SemesterScheduler.schedule(guideExample(), guideCourses(), 15, Set.of());
 
         assertEquals(List.of(
-                new Semester(1, List.of("PROG1", "MATH1", "ENG"), 15),
-                new Semester(2, List.of("PROG2", "DB"), 12),        // MATH2 would make 18 > 15: it waits
-                new Semester(3, List.of("ALGO", "MATH2"), 12),
-                new Semester(4, List.of("PROJ"), 12)), plan);
+                new Semester(1, AUTUMN, List.of("PROG1", "MATH1", "ENG"), 15),
+                new Semester(2, SPRING, List.of("PROG2", "DB"), 12),        // MATH2 would make 18 > 15: it waits
+                new Semester(3, AUTUMN, List.of("ALGO", "MATH2"), 12),
+                new Semester(4, SPRING, List.of("PROJ"), 12)), plan);
     }
 
     @Test
@@ -87,9 +92,9 @@ class SemesterSchedulerTest {
                 new String[] {"A", "B", "C", "X", "Y", "Z"}, new int[] {6, 6, 6, 6, 6, 6});
 
         assertEquals(List.of(
-                new Semester(1, List.of("Z", "A"), 12),
-                new Semester(2, List.of("Y", "B"), 12),
-                new Semester(3, List.of("C", "X"), 12)),         // both have tail 1 here: alphabetical
+                new Semester(1, AUTUMN, List.of("Z", "A"), 12),
+                new Semester(2, SPRING, List.of("Y", "B"), 12),
+                new Semester(3, AUTUMN, List.of("C", "X"), 12)),         // both have tail 1 here: alphabetical
                 SemesterScheduler.schedule(graph, courses, 12, Set.of()));
     }
 
@@ -99,9 +104,9 @@ class SemesterSchedulerTest {
                 guideExample(), guideCourses(), 15, Set.of("PROG1", "MATH1", "ENG"));
 
         assertEquals(List.of(
-                new Semester(1, List.of("PROG2", "DB"), 12),
-                new Semester(2, List.of("ALGO", "MATH2"), 12),
-                new Semester(3, List.of("PROJ"), 12)), plan);
+                new Semester(1, AUTUMN, List.of("PROG2", "DB"), 12),
+                new Semester(2, SPRING, List.of("ALGO", "MATH2"), 12),
+                new Semester(3, AUTUMN, List.of("PROJ"), 12)), plan);
     }
 
     @Test
@@ -172,5 +177,154 @@ class SemesterSchedulerTest {
 
         assertThrows(IllegalStateException.class, () -> SemesterScheduler.schedule(graph, courses, 15, Set.of()));
         assertThrows(IllegalStateException.class, () -> SemesterScheduler.lowerBound(graph, courses, 15, Set.of()));
+    }
+
+    // ------------------------------------------------------------------ offering terms (step 14)
+
+    @Test
+    void courseOfferedInOneTermOnlyWaitsForThatTerm() {
+        // ALGO is given in spring only. Semester 3 is in autumn, so ALGO moves to semester 4 and PROJ to 5.
+        List<Semester> plan = SemesterScheduler.schedule(
+                guideExample(), guideCoursesWithOnlyOneTerm("ALGO", SPRING), 15, Set.of(), AUTUMN);
+
+        assertEquals(List.of(
+                new Semester(1, AUTUMN, List.of("PROG1", "MATH1", "ENG"), 15),
+                new Semester(2, SPRING, List.of("PROG2", "DB"), 12),
+                new Semester(3, AUTUMN, List.of("MATH2"), 6),
+                new Semester(4, SPRING, List.of("ALGO"), 6),
+                new Semester(5, AUTUMN, List.of("PROJ"), 12)), plan);
+    }
+
+    @Test
+    void semesterStaysEmptyWhenNothingReadyIsOffered() {
+        // PROJ is given in autumn only. It is ready for semester 4, a spring: the student waits one semester.
+        List<Semester> plan = SemesterScheduler.schedule(
+                guideExample(), guideCoursesWithOnlyOneTerm("PROJ", AUTUMN), 15, Set.of(), AUTUMN);
+
+        assertEquals(List.of(
+                new Semester(1, AUTUMN, List.of("PROG1", "MATH1", "ENG"), 15),
+                new Semester(2, SPRING, List.of("PROG2", "DB"), 12),
+                new Semester(3, AUTUMN, List.of("ALGO", "MATH2"), 12),
+                new Semester(4, SPRING, List.of(), 0),
+                new Semester(5, AUTUMN, List.of("PROJ"), 12)), plan);
+    }
+
+    @Test
+    void startingInSpringCanSaveASemester() {
+        // Same programme as above, but semester 4 is now an autumn: PROJ is given then.
+        List<Semester> plan = SemesterScheduler.schedule(
+                guideExample(), guideCoursesWithOnlyOneTerm("PROJ", AUTUMN), 15, Set.of(), SPRING);
+
+        assertEquals(List.of(
+                new Semester(1, SPRING, List.of("PROG1", "MATH1", "ENG"), 15),
+                new Semester(2, AUTUMN, List.of("PROG2", "DB"), 12),
+                new Semester(3, SPRING, List.of("ALGO", "MATH2"), 12),
+                new Semester(4, AUTUMN, List.of("PROJ"), 12)), plan);
+    }
+
+    @Test
+    void planStartsInAutumnUnlessToldOtherwise() {
+        assertEquals(SemesterScheduler.schedule(guideExample(), guideCourses(), 15, Set.of(), AUTUMN),
+                SemesterScheduler.schedule(guideExample(), guideCourses(), 15, Set.of()));
+        assertEquals(SemesterScheduler.lowerBound(guideExample(), guideCourses(), 15, Set.of(), AUTUMN),
+                SemesterScheduler.lowerBound(guideExample(), guideCourses(), 15, Set.of()));
+    }
+
+    @Test
+    void lowerBoundCountsSemestersLostToOfferings() {
+        // ALGO in spring only: ALGO in 4 instead of 3, so PROJ in 5. PROJ in autumn only: PROJ in 5 instead of 4.
+        assertEquals(5, SemesterScheduler.lowerBound(
+                guideExample(), guideCoursesWithOnlyOneTerm("ALGO", SPRING), 15, Set.of(), AUTUMN));
+        assertEquals(5, SemesterScheduler.lowerBound(
+                guideExample(), guideCoursesWithOnlyOneTerm("PROJ", AUTUMN), 15, Set.of(), AUTUMN));
+        // Starting in spring, semester 4 is an autumn: no semester is lost.
+        assertEquals(4, SemesterScheduler.lowerBound(
+                guideExample(), guideCoursesWithOnlyOneTerm("PROJ", AUTUMN), 15, Set.of(), SPRING));
+    }
+
+    // ------------------------------------------------------------------ "one of" groups (step 14)
+
+    @Test
+    void courseIsAvailableOnceOneAlternativeIsDone() {
+        // Z requires X or Y, and Y requires X. Z does not wait for Y: X is enough.
+        PrerequisiteGraph graph = graphWith("X", "Y", "Z");
+        graph.addPrerequisite("Y", "X");
+        graph.addOneOf("Z", Set.of("X", "Y"));
+        Map<String, Course> courses = coursesWithCredits(new String[] {"X", "Y", "Z"}, new int[] {6, 6, 6});
+
+        assertEquals(List.of(
+                new Semester(1, AUTUMN, List.of("X"), 6),
+                new Semester(2, SPRING, List.of("Y", "Z"), 12)),
+                SemesterScheduler.schedule(graph, courses, 12, Set.of()));
+    }
+
+    @Test
+    void passedAlternativeSatisfiesItsGroup() {
+        // Same programme, X already passed: Y and Z can both start at once.
+        PrerequisiteGraph graph = graphWith("X", "Y", "Z");
+        graph.addPrerequisite("Y", "X");
+        graph.addOneOf("Z", Set.of("X", "Y"));
+        Map<String, Course> courses = coursesWithCredits(new String[] {"X", "Y", "Z"}, new int[] {6, 6, 6});
+
+        assertEquals(List.of(new Semester(1, AUTUMN, List.of("Y", "Z"), 12)),
+                SemesterScheduler.schedule(graph, courses, 12, Set.of("X")));
+    }
+
+    @Test
+    void oneOfLetsThePlanFinishEarlier() {
+        // With "PROJ requires ALGO and DB" this needs 4 semesters at 40 credits; with "ALGO or DB", 3.
+        assertEquals(List.of(
+                new Semester(1, AUTUMN, List.of("PROG1", "MATH1", "ENG"), 15),
+                new Semester(2, SPRING, List.of("DB", "PROG2", "MATH2"), 18),
+                new Semester(3, AUTUMN, List.of("ALGO", "PROJ"), 18)),
+                SemesterScheduler.schedule(guideExampleWithOneOf(), guideCourses(), 40, Set.of()));
+        assertEquals(3, SemesterScheduler.lowerBound(guideExampleWithOneOf(), guideCourses(), 40, Set.of()));
+    }
+
+    // ------------------------------------------------------------------ every rule, on many inputs (step 14)
+
+    @Test
+    void everyPlanRespectsLimitsGroupsAndOfferings() {
+        for (PrerequisiteGraph graph : List.of(guideExample(), guideExampleWithOneOf())) {
+            for (String code : List.of("PROG1", "MATH2", "ALGO", "PROJ")) {
+                for (Term only : Term.values()) {
+                    Map<String, Course> courses = guideCoursesWithOnlyOneTerm(code, only);
+                    for (Term first : Term.values()) {
+                        for (int limit : LIMITS) {
+                            String inputs = code + " only in " + only + ", start " + first + ", limit " + limit;
+                            List<Semester> plan = SemesterScheduler.schedule(graph, courses, limit, Set.of(), first);
+                            assertValidPlan(graph, courses, limit, first, plan, inputs);
+                            assertTrue(plan.size() >= SemesterScheduler.lowerBound(
+                                    graph, courses, limit, Set.of(), first), "no plan beats the bound: " + inputs);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Checks every rule a plan must follow; {@code inputs} says which case failed. */
+    private static void assertValidPlan(PrerequisiteGraph graph, Map<String, Course> courses, int limit,
+                                        Term first, List<Semester> plan, String inputs) {
+        Map<String, Integer> semesterOf = new HashMap<>();
+        for (Semester semester : plan) {
+            assertEquals(Term.ofSemester(semester.number(), first), semester.term(), "term: " + inputs);
+            int sum = 0;
+            for (String course : semester.courses()) {
+                assertTrue(courses.get(course).isOfferedIn(semester.term()),
+                        course + " is not given in " + semester.term() + ": " + inputs);
+                semesterOf.put(course, semester.number());
+                sum += courses.get(course).getCredits();
+            }
+            assertEquals(sum, semester.totalCredits(), "total of semester " + semester.number() + ": " + inputs);
+            assertTrue(sum <= limit, "semester " + semester.number() + " is over the limit: " + inputs);
+        }
+        assertEquals(graph.getCourses(), semesterOf.keySet(), "every course planned exactly once: " + inputs);
+        for (String course : graph.getCourses()) {
+            for (Set<String> group : graph.getRequirementGroups(course)) {
+                boolean metEarlier = group.stream().anyMatch(p -> semesterOf.get(p) < semesterOf.get(course));
+                assertTrue(metEarlier, course + " needs one of " + group + " in an earlier semester: " + inputs);
+            }
+        }
     }
 }

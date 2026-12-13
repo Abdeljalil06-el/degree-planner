@@ -1,7 +1,10 @@
 package com.degreeplanner.algorithm;
 
+import com.degreeplanner.domain.Course;
 import com.degreeplanner.domain.PrerequisiteGraph;
+import com.degreeplanner.domain.Term;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
@@ -19,9 +22,19 @@ import java.util.TreeSet;
  * idea backwards: the number of courses on the longest chain that starts at it. With L the length of the critical
  * path, latest = L - tail + 1 and slack = latest - earliest; a course is critical when its slack is 0.
  *
+ * <p>"One of" groups (step 14): a course waits for the slowest of its groups, but in each group only for the
+ * fastest alternative: earliest = 1 + max over the groups of (min over the alternatives). That fastest alternative
+ * is the one the group "waits for"; the critical path, the tails and the slack follow only those links, so the
+ * slack can never be negative.
+ *
  * <p>Time O(V log V + E). Explained in docs/guide.pdf, section 2.3. Step 5 of the build order.
  */
 public final class CriticalPathCalculator {
+
+    /** The result of the forward pass over the courses not passed yet. */
+    private record Forward(List<String> order, Map<String, Integer> earliest, Map<String, String> via,
+                           Map<String, Set<String>> waitsFor) {
+    }
 
     /** Private: every method is static. */
     private CriticalPathCalculator() {
@@ -35,7 +48,7 @@ public final class CriticalPathCalculator {
      * @throws IllegalStateException if the graph contains a cycle
      */
     public static Map<String, Integer> earliestSemesters(PrerequisiteGraph graph) {
-        return earliest(graph, Set.of(), new HashMap<>());
+        return forward(graph, Set.of(), null, null).earliest();
     }
 
     /**
@@ -47,14 +60,23 @@ public final class CriticalPathCalculator {
      * @throws IllegalStateException if the graph contains a cycle
      */
     public static Map<String, Integer> tails(PrerequisiteGraph graph) {
-        List<String> order = TopologicalSorter.sort(graph);
-        Map<String, Integer> tail = new TreeMap<>();
+        Forward forward = forward(graph, Set.of(), null, null);
+
+        // course -> the courses that wait for it (the links of the forward pass, reversed)
+        Map<String, List<String>> unlocks = new HashMap<>();
+        forward.waitsFor().forEach((course, prerequisites) -> {
+            for (String prerequisite : prerequisites) {
+                unlocks.computeIfAbsent(prerequisite, key -> new ArrayList<>()).add(course);
+            }
+        });
 
         // Reverse topological order: every course this one unlocks already has its final tail.
+        Map<String, Integer> tail = new TreeMap<>();
+        List<String> order = forward.order();
         for (int i = order.size() - 1; i >= 0; i--) {
             String course = order.get(i);
             int longestAfter = 0;
-            for (String next : graph.getDependents(course)) {
+            for (String next : unlocks.getOrDefault(course, List.of())) {
                 longestAfter = Math.max(longestAfter, tail.get(next));
             }
             tail.put(course, 1 + longestAfter);
@@ -92,8 +114,8 @@ public final class CriticalPathCalculator {
      * @throws IllegalStateException if the graph contains a cycle
      */
     public static List<String> criticalPath(PrerequisiteGraph graph) {
-        Map<String, String> via = new HashMap<>();
-        Map<String, Integer> earliest = earliest(graph, Set.of(), via);
+        Forward forward = forward(graph, Set.of(), null, null);
+        Map<String, Integer> earliest = forward.earliest();
 
         // The path ends at the course with the largest earliest semester; the keys of the TreeMap come in
         // alphabetical order and only a strictly larger value replaces 'last', so ties go to the first code.
@@ -106,53 +128,94 @@ public final class CriticalPathCalculator {
 
         // Follow the "via" links back to a course without prerequisites, adding each one in front.
         LinkedList<String> path = new LinkedList<>();
-        for (String course = last; course != null; course = via.get(course)) {
+        for (String course = last; course != null; course = forward.via().get(course)) {
             path.addFirst(course);
         }
         return path;
     }
 
     /**
-     * The length of the critical path counting only the courses not passed yet: the minimum number of semesters
-     * still needed, with unlimited credits. A passed prerequisite no longer delays anything.
-     * {@link SemesterScheduler#lowerBound} uses it.
+     * The minimum number of semesters still needed for the courses not passed yet, with unlimited credits, when
+     * every course can only be taken in a term in which it is given. A passed prerequisite no longer delays
+     * anything. No plan can be shorter: {@link SemesterScheduler#lowerBound} uses it.
      *
-     * @param graph  the prerequisite graph
-     * @param passed the codes of the courses already passed
+     * @param graph   the prerequisite graph
+     * @param passed  the codes of the courses already passed
+     * @param courses course code -> course, giving the terms in which each course still to plan is given
+     * @param first   the term of semester 1
      * @return the minimum number of semesters still needed, 0 if every course is passed
-     * @throws IllegalStateException if the graph contains a cycle
+     * @throws IllegalArgumentException if a course to plan has no {@link Course} in {@code courses}
+     * @throws IllegalStateException    if the graph contains a cycle
      */
-    static int minimumSemesters(PrerequisiteGraph graph, Set<String> passed) {
-        return largestValue(earliest(graph, passed, new HashMap<>()));
+    static int minimumSemesters(PrerequisiteGraph graph, Set<String> passed, Map<String, Course> courses, Term first) {
+        return largestValue(forward(graph, passed, courses, first).earliest());
     }
 
     /**
-     * Pseudocode "criticalPath" of guide section 2.3: the earliest semester of every course not passed yet,
-     * computed in topological order so that the values of its prerequisites are already final.
+     * Pseudocode "criticalPath" of guide section 2.3, with "one of" groups and, if {@code courses} is given,
+     * offering terms: the earliest semester of every course not passed yet, computed in topological order so that
+     * the values of its prerequisites are already final.
      *
-     * @param via filled with course -> the prerequisite that gave its earliest semester (alphabetical on ties)
+     * @param courses null to ignore offering terms; otherwise a course is moved to the next semester whose term
+     *                gives it
+     * @param first   the term of semester 1; used only with {@code courses}
      */
-    private static Map<String, Integer> earliest(PrerequisiteGraph graph, Set<String> passed,
-                                                 Map<String, String> via) {
+    private static Forward forward(PrerequisiteGraph graph, Set<String> passed, Map<String, Course> courses,
+                                   Term first) {
+        List<String> order = TopologicalSorter.sort(graph);   // throws IllegalStateException on a cycle
         Map<String, Integer> earliest = new TreeMap<>();
+        Map<String, String> via = new HashMap<>();
+        Map<String, Set<String>> waitsFor = new HashMap<>();
 
-        for (String course : TopologicalSorter.sort(graph)) {   // throws IllegalStateException on a cycle
+        for (String course : order) {
             if (passed.contains(course)) {
                 continue;
             }
-            int semester = 1;
-            for (String prerequisite : new TreeSet<>(graph.getPrerequisites(course))) {   // alphabetical order
-                if (passed.contains(prerequisite)) {
-                    continue;   // already passed: it does not delay the course
+            // In each group, the fastest alternative (alphabetical on ties); a passed one satisfies the group.
+            Set<String> chosen = new TreeSet<>();
+            for (Set<String> group : graph.getRequirementGroups(course)) {
+                String fastest = null;
+                boolean alreadyPassed = false;
+                for (String alternative : group) {   // sorted alphabetically by getRequirementGroups
+                    if (passed.contains(alternative)) {
+                        alreadyPassed = true;
+                        break;
+                    }
+                    if (fastest == null || earliest.get(alternative) < earliest.get(fastest)) {
+                        fastest = alternative;
+                    }
                 }
+                if (!alreadyPassed) {
+                    chosen.add(fastest);
+                }
+            }
+            // The course waits for the slowest of the chosen ones.
+            int semester = 1;
+            for (String prerequisite : chosen) {   // alphabetical order
                 if (earliest.get(prerequisite) + 1 > semester) {
                     semester = earliest.get(prerequisite) + 1;
                     via.put(course, prerequisite);
                 }
             }
+            if (courses != null) {
+                semester = firstSemesterGiving(courses, course, semester, first);
+            }
             earliest.put(course, semester);
+            waitsFor.put(course, chosen);
         }
-        return earliest;
+        return new Forward(order, earliest, via, waitsFor);
+    }
+
+    /** The first semester from {@code semester} on whose term gives the course: at most one semester later. */
+    private static int firstSemesterGiving(Map<String, Course> courses, String code, int semester, Term first) {
+        Course course = courses.get(code);
+        if (course == null) {
+            throw new IllegalArgumentException("no Course object, so no offering terms, for " + code);
+        }
+        while (!course.isOfferedIn(Term.ofSemester(semester, first))) {
+            semester++;
+        }
+        return semester;
     }
 
     /** The largest value of the map, 0 for an empty map. */

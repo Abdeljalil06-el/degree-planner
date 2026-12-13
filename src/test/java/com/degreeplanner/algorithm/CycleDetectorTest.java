@@ -7,6 +7,7 @@ import com.degreeplanner.domain.PrerequisiteGraph;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -80,5 +81,15 @@ class CycleDetectorTest {
         graph.addPrerequisite("X", "Y");   // Y -> X  closes the loop
 
         assertEquals(Optional.of(List.of("X", "Y", "X")), CycleDetector.findCycle(graph));
+    }
+
+    @Test
+    void cycleThroughAOneOfAlternativeIsFound() {
+        // Step 14: every alternative is an arrow. A course may not depend on itself, not even optionally.
+        PrerequisiteGraph graph = graphWith("A", "B", "C");
+        graph.addOneOf("A", Set.of("B", "C"));   // A requires B or C
+        graph.addPrerequisite("B", "A");         // B requires A: closes A -> B -> A
+
+        assertEquals(Optional.of(List.of("A", "B", "A")), CycleDetector.findCycle(graph));
     }
 }

@@ -1,5 +1,7 @@
 package com.degreeplanner.service;
 
+import static com.degreeplanner.domain.Term.AUTUMN;
+import static com.degreeplanner.domain.Term.SPRING;
 import static com.degreeplanner.testsupport.TestGraphs.guideCourses;
 import static com.degreeplanner.testsupport.TestGraphs.guideExample;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -176,10 +178,10 @@ class PlannerServiceTest {
         DegreePlan plan = service.planDegree(15, Set.of());
 
         assertEquals(List.of(
-                new Semester(1, List.of("PROG1", "MATH1", "ENG"), 15),
-                new Semester(2, List.of("PROG2", "DB"), 12),
-                new Semester(3, List.of("ALGO", "MATH2"), 12),
-                new Semester(4, List.of("PROJ"), 12)), plan.semesters());
+                new Semester(1, AUTUMN, List.of("PROG1", "MATH1", "ENG"), 15),
+                new Semester(2, SPRING, List.of("PROG2", "DB"), 12),
+                new Semester(3, AUTUMN, List.of("ALGO", "MATH2"), 12),
+                new Semester(4, SPRING, List.of("PROJ"), 12)), plan.semesters());
         assertEquals(List.of("PROG1", "PROG2", "ALGO", "PROJ"), plan.criticalPath());
         assertEquals(4, plan.lowerBound());
     }
@@ -191,11 +193,27 @@ class PlannerServiceTest {
         DegreePlan plan = service.planDegree(15, Set.of("PROG1", "MATH1", "ENG"));
 
         assertEquals(List.of(
-                new Semester(1, List.of("PROG2", "DB"), 12),
-                new Semester(2, List.of("ALGO", "MATH2"), 12),
-                new Semester(3, List.of("PROJ"), 12)), plan.semesters());
+                new Semester(1, AUTUMN, List.of("PROG2", "DB"), 12),
+                new Semester(2, SPRING, List.of("ALGO", "MATH2"), 12),
+                new Semester(3, AUTUMN, List.of("PROJ"), 12)), plan.semesters());
         // Left: 36 credits, so ceil(36 / 15) = 3; longest chain left: PROG2 -> ALGO -> PROJ = 3.
         assertEquals(3, plan.lowerBound());
+    }
+
+    @Test
+    void planCanStartInSpring() {
+        // Step 14. The DAOs do not store offering terms yet (step 15), so every course is given in both terms:
+        // the same courses, only the terms of the semesters change.
+        saveGuideExample();
+
+        DegreePlan plan = service.planDegree(15, Set.of(), SPRING);
+
+        assertEquals(List.of(
+                new Semester(1, SPRING, List.of("PROG1", "MATH1", "ENG"), 15),
+                new Semester(2, AUTUMN, List.of("PROG2", "DB"), 12),
+                new Semester(3, SPRING, List.of("ALGO", "MATH2"), 12),
+                new Semester(4, AUTUMN, List.of("PROJ"), 12)), plan.semesters());
+        assertEquals(4, plan.lowerBound());
     }
 
     // ------------------------------------------------------------------ helpers
