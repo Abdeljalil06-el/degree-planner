@@ -19,6 +19,8 @@ import com.degreeplanner.ui.PrerequisitesController;
 import com.degreeplanner.ui.PrerequisitesView;
 import com.degreeplanner.ui.ProgrammesController;
 import com.degreeplanner.ui.ProgrammesView;
+import com.degreeplanner.ui.StudentsController;
+import com.degreeplanner.ui.StudentsView;
 import com.degreeplanner.ui.TaskRunner;
 
 import java.nio.file.Path;
@@ -101,6 +103,12 @@ public class App extends Application {
         PlanController plan = new PlanController(planView, planner, tasks);
         plan.initialize();
         main.addScreen("Plan", planView.getRoot(), plan::refresh);
+
+        StudentsView studentsView = new StudentsView();
+        StudentsController studentScreen =
+                new StudentsController(studentsView, students, programmes, planner, tasks);
+        studentScreen.initialize();
+        main.addScreen("Students", studentsView.getRoot(), studentScreen::refresh);
 
         return main;
     }
